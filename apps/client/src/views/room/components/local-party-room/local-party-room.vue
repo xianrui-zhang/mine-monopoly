@@ -19,6 +19,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import RolePreviewer from "../shared/role-previewer.vue";
 import { vStagger } from "@src/directives";
+import defaultMapUrl from "@src/assets/maps/非常好地图.fpmap?url";
 
 const MAX_PLAYERS = 6;
 const roomInfoStore = useRoomInfo();
@@ -75,14 +76,23 @@ onMounted(async () => {
 	useLoading().showLoading("正在加载默认地图...");
 	try {
 		const fileName = "非常好地图.fpmap";
-		const response = await fetch(
-			`${import.meta.env.BASE_URL}monopoly-maps/${encodeURIComponent(fileName)}`,
-		);
+		let cache: Cache | undefined;
+		try {
+			cache = await caches.open("mine-monopoly-default-map");
+		} catch {
+			// 缓存不可用时仍然允许下载地图。
+		}
+		const cachedResponse = await cache?.match(defaultMapUrl).catch(() => undefined);
+		const response = cachedResponse ?? await fetch(defaultMapUrl);
+		const cacheResponse = !cachedResponse && cache ? response.clone() : undefined;
 		if (!response.ok) throw new Error(`读取默认地图失败 (HTTP ${response.status})`);
-		await applyMapChange(
+		const success = await applyMapChange(
 			{ from: "custom", data: new Uint8Array(await response.arrayBuffer()), fileName },
 			"正在加载默认地图...",
 		);
+		if (success && cacheResponse) {
+			await cache?.put(defaultMapUrl, cacheResponse).catch(() => undefined);
+		}
 	} catch (error) {
 		FPMessage({ type: "error", message: `默认地图加载失败: ${error instanceof Error ? error.message : "未知错误"}` });
 	} finally {
@@ -150,6 +160,7 @@ async function applyMapChange(mapInfo: Parameters<MonopolyClient["changeGameMap"
 		const result = await socketClient.changeGameMap(mapInfo);
 		if (result.success) mapSelectorVisible.value = false;
 		else notifyResult(result, "地图加载失败");
+		return result.success;
 	} catch (error) {
 		FPMessage({ type: "error", message: `地图加载失败: ${error instanceof Error ? error.message : "未知错误"}` });
 	} finally {
