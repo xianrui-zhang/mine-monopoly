@@ -13,7 +13,7 @@ import type { PropertySnapshot } from "@src/core/save/types";
 import { CommandBus } from "./action-system/CommandBus";
 import { pickSerializableFields } from "../utils/serialize";
 import GameProcessTypes from "../editor-lib.d.ts?raw";
-import { compileTsToJs } from "@src/utils";
+import { compileTsToJs } from "../compile-ts";
 
 export class Property implements IProperty {
 	public id: string;

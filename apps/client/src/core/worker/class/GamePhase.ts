@@ -7,7 +7,7 @@ import {
 	IGamePhase,
 	ModifierTiming,
 } from "@mine-monopoly/types";
-import { compileTsToJs } from "@src/utils";
+import { compileTsToJs } from "../compile-ts";
 import GameProcessTypes from "../editor-lib.d.ts?raw";
 
 export class GamePhase implements IGamePhase<GameContext> {

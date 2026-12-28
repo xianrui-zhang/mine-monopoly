@@ -21,7 +21,8 @@ import {
 	UserInRoomInfo,
 } from "@mine-monopoly/types";
 import { GamePhase } from "./GamePhase";
-import { compileTsToJs, randomString } from "@src/utils";
+import { randomString } from "@src/utils";
+import { compileTsToJs } from "../compile-ts";
 import GameProcessTypes from "../editor-lib.d.ts?raw";
 import { CommandBus } from "./action-system/CommandBus";
 import { BuffManager } from "./action-system/BuffManager";

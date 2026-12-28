@@ -28,7 +28,6 @@ import EduQuizModal from "./components/edu-quiz-modal.vue";
 	import { useGameData, useMapData } from "@src/store/game";
 	import { useLocalParty, getCurrentClientPlayerId } from "@src/store/local-party";
 	import { CustomUI, GameMap, UISchema, MapEventChangedData } from "@mine-monopoly/types";
-	import { compileTsToJs } from "@src/utils";
 	import { useAudioManager } from "@src/utils/audio/AudioManager";
 	import { SoundName } from "@src/utils/audio/types";
 	import useEventBus from "@src/utils/event-bus";

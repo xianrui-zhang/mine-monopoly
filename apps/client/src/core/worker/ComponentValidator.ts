@@ -4,7 +4,7 @@ import {
 	GamePhaseInfo,
 	ChanceCardInfo,
 } from "@mine-monopoly/types";
-import { compileTsToJs } from "@src/utils";
+import { compileTsToJs } from "./compile-ts";
 import { ComponentValidationError, DetailedErrorData, WorkerCommMsg } from "@src/interfaces/worker";
 import { ErrorCategory } from "@src/utils/log";
 import { WorkerCommType } from "@src/enums/worker";
