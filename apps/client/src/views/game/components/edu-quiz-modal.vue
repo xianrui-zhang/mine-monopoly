@@ -42,7 +42,7 @@ function optionClass(index: number) {
 
 function submitAnswer(correct: boolean) {
 	const current = quizStore.active;
-	if (!current || current.resolved || !current.timeoutId) return;
+	if (!current || !current.timeoutId) return;
 	try {
 		useMonopolyClient().answerQuiz(correct, current.timeoutId);
 	} catch (error) {
@@ -56,7 +56,8 @@ function handleSelect(index: number) {
 	const result = quizStore.answer(index);
 	if (!result) return;
 	submitAnswer(result.correct);
-	scheduleClose(result.correct ? 900 : 3200);
+	// 答对后可点「去掷骰子」直接掷骰，不点时稍后自动关闭弹窗、回到棋盘自行操作
+	scheduleClose(result.correct ? 2500 : 3200);
 }
 
 function handleSkip() {
@@ -85,6 +86,11 @@ function handleRoundTurn() {
 function handleClickedCorrect() {
 	clearCloseTimer();
 	quizStore.close();
+	try {
+		useMonopolyClient().rollDice();
+	} catch (error) {
+		console.warn("[EduQuiz] 掷骰失败", error);
+	}
 }
 
 onMounted(() => {

@@ -2699,7 +2699,9 @@ export class GameProcess implements IGameProcess {
 				});
 				const passed = result?.correct === true;
 				gate.status = passed ? "passed" : "failed";
-				if (!passed) {
+				if (passed) {
+					this.setCurrentEventName(`等待${player.name}操作`);
+				} else {
 					this.msgNotifyBroadcast("warning", `${player.name} 答题失败，本回合跳过`);
 					this.gameLogBroadcast(
 						`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 答题失败，本回合直接跳过`,
