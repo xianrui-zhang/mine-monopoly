@@ -322,6 +322,15 @@ export class MonopolyClient {
 		});
 	}
 
+	/** 提交掷骰前答题结果（答对才允许掷骰，答错本回合跳过） */
+	public answerQuiz(correct: boolean, timeoutId: string) {
+		this.sendMsg({
+			type: SocketMsgType.Operation,
+			source: SocketMsgSource.Client,
+			data: { operateType: OperateType.QuizResult, data: { timeoutId, correct } },
+		});
+	}
+
 	public rollDice() {
 		// 客户端立即锁定，防止重复点击
 		const utilStore = useUtil();

@@ -50,6 +50,7 @@ const PLAYER_ACTION_TYPES = new Set<SocketMsgType>([
 	SocketMsgType.ItemSelectDialog,
 	SocketMsgType.UseChanceCard,
 	SocketMsgType.MapPathChoiceRequest,
+	SocketMsgType.QuizRequest,
 ]);
 
 /** 需要玩家应答、会阻塞 worker 的交互弹窗消息。目标玩家不是当前接管者时必须交接后再投递。 */
@@ -58,6 +59,7 @@ const INTERACTION_DIALOG_TYPES = new Set<SocketMsgType>([
 	SocketMsgType.FormDialog,
 	SocketMsgType.TargetSelectDialog,
 	SocketMsgType.ItemSelectDialog,
+	SocketMsgType.QuizRequest,
 ]);
 
 /** 结果类操作：按 timeoutId 反查弹窗归属玩家，避免交接切换后结果被错误归属。 */
@@ -66,6 +68,7 @@ const DIALOG_RESULT_OPERATE_TYPES = new Set<OperateType>([
 	OperateType.FormDialogResult,
 	OperateType.TargetSelectDialogResult,
 	OperateType.ItemSelectDialogResult,
+	OperateType.QuizResult,
 ]);
 
 export class LocalPartySession {

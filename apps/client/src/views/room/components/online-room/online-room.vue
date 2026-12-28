@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MapPreviewer from "../shared/map-previewer.vue";
+import MyBankSettings from "../shared/mybank-settings.vue";
 import roomUserCard from "../shared/room-user-card.vue";
 import FpDialog from "@src/components/utils/fp-dialog/fp-dialog.vue";
 import { FPMessage } from "@mine-monopoly/ui";
@@ -403,6 +404,8 @@ async function handleUploadMap() {
 							<span class="value">{{ setting.displayValue }}</span>
 						</div>
 					</div>
+
+					<MyBankSettings />
 
 					<div class="room-footbar">
 						<template v-if="isOwner">

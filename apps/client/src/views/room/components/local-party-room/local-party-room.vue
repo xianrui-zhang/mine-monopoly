@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MapPreviewer from "../shared/map-previewer.vue";
+import MyBankSettings from "../shared/mybank-settings.vue";
 import RoomUserCard from "../shared/room-user-card.vue";
 import FpDialog from "@src/components/utils/fp-dialog/fp-dialog.vue";
 import FpPopover from "@src/components/utils/fp-popover/fp-popover.vue";
@@ -315,6 +316,8 @@ function handleGameStart() {
 							<span class="value">{{ setting.displayValue }}</span>
 						</div>
 					</div>
+
+					<MyBankSettings />
 
 					<div class="room-footbar">
 						<div v-if="saveRecords.length > 0" class="footbar-row">

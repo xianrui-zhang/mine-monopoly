@@ -28,6 +28,8 @@ export enum OperateType {
 	ItemSelectDialogResult = "ItemSelectDialogResult", //由服务端主机调起的dialog的结果返回
 	/** 表单对话框结果 */
 	FormDialogResult = "FormDialogResult",
+	/** 答题结果返回（掷骰前答题） */
+	QuizResult = "QuizResult",
 	/** 动态按钮点击 */
 	DynamicButtonClick = "DynamicButtonClick",
 	/** 当前玩家提交地图路径选择 */

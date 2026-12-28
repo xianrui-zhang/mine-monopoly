@@ -178,6 +178,9 @@ importers:
       '@capgo/capacitor-updater':
         specifier: ^8.49.0
         version: 8.49.1(@capacitor/core@8.4.0)
+      edu-bank:
+        specifier: link:../../../edu-bank
+        version: link:../../../edu-bank
       electron-log:
         specifier: ^5.4.3
         version: 5.4.3

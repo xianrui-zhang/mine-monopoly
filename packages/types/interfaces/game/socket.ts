@@ -736,6 +736,22 @@ export interface SocketMessageDataType {
 	};
 
 	/**
+	 * 掷骰前答题请求
+	 * 服务器要求指定玩家先完成一道题
+	 */
+	[SocketMsgType.QuizRequest]: {
+		/** 客户端发送的数据（不支持） */
+		client: never;
+		/** 服务器发送的答题请求 */
+		server: {
+			/** 玩家 ID */
+			playerId: string;
+			/** 本次答题的唯一 ID */
+			timeoutId?: string;
+		};
+	};
+
+	/**
 	 * UI 更新
 	 * 服务器通知客户端更新 UI
 	 */
@@ -1120,6 +1136,14 @@ export interface PlayerOperationResult {
 
 	/** 表单对话框结果 */
 	[OperateType.FormDialogResult]: FormDialogResult<FormField<string, any>[]> & { timeoutId?: string };
+
+	/** 掷骰前答题结果 */
+	[OperateType.QuizResult]: {
+		/** 本次答题的唯一 ID */
+		timeoutId?: string;
+		/** 是否答对 */
+		correct: boolean;
+	};
 
 	/** 动态按钮点击 */
 	[OperateType.DynamicButtonClick]: DynamicButtonClickOperationResult;

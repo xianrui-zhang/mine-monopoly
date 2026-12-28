@@ -27,6 +27,7 @@
 		"@capacitor/core": "^8.4.0",
 		"@capacitor/status-bar": "^8.0.2",
 		"@capgo/capacitor-updater": "^8.49.0",
+		"edu-bank": "link:../../../edu-bank",
 		"electron-log": "^5.4.3",
 		"electron-updater": "^6.6.2",
 		"gsap": "^3.12.7"

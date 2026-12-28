@@ -550,6 +550,15 @@ export class GameProcess implements IGameProcess {
 		return typeof seconds === "number" && seconds > 0 ? seconds * 1000 : 15000;
 	}
 
+	/** 掷骰前答题门禁：每个玩家回合开始时重置 */
+	private quizGate: { playerId: string; status: "asking" | "passed" | "failed"; promise: Promise<boolean> | null } | null = null;
+	/** 本回合答题失败后，掷骰命令直接返回空结果（不掷骰、不移动） */
+	private quizSkipDicePlayerId: string | null = null;
+	/** 本回合答题失败后，跳过到达事件 */
+	private quizSkipArrivePlayerId: string | null = null;
+	/** 答题等待超时（毫秒），不短于 45 秒，避免和回合操作倒计时互相干扰 */
+	private static readonly QUIZ_TIMEOUT_MS = 45000;
+
 	public mapData: GameMap;
 	public gameSetting: GameSetting;
 
@@ -1880,6 +1889,12 @@ export class GameProcess implements IGameProcess {
 			});
 
 			player.commandBus.setHandler("player.dice.roll", async (payload) => {
+				if (this.quizSkipDicePlayerId === player.id) {
+					// 本回合答题失败：不掷骰、不移动，直接进入回合结束
+					this.quizSkipDicePlayerId = null;
+					this.setCurrentEventName(`${player.name} 答错了，本回合跳过`);
+					return { diceResult: [] };
+				}
 				this.setCurrentEventName(`${player.name} 正在掷骰子`);
 				const { dices } = payload;
 				const diceResult = dices.map((d) => d.roll());
@@ -2118,6 +2133,7 @@ export class GameProcess implements IGameProcess {
 				}
 
 				await player.commandBus.execute({ type: "player.round.start", payload: { player } });
+				this.resetQuizGate();
 				this.currentRoundPlayer = player;
 				this.roundTurnNotify(player.id);
 				this.gameDataBroadcast();
@@ -2360,6 +2376,11 @@ export class GameProcess implements IGameProcess {
 
 	public async handleArriveEvent(arrivedPlayer: IPlayer) {
 		if (arrivedPlayer.isBankrupted) return;
+		if (this.quizSkipArrivePlayerId === arrivedPlayer.id) {
+			// 本回合答题失败：未掷骰移动，不触发到达事件
+			this.quizSkipArrivePlayerId = null;
+			return;
+		}
 		const arriveItemId = arrivedPlayer.positionMapItemId ?? this.mapData.mapIndex[arrivedPlayer.positionIndex];
 		const arriveItem = this.mapItems.get(arriveItemId);
 		if (!arriveItem) return;
@@ -2613,11 +2634,80 @@ export class GameProcess implements IGameProcess {
 			});
 		}
 
+		// 掷骰前答题门禁：答对才能掷骰，答错/超时则本回合直接跳过
+		if (operationType === OperateType.RollDice) {
+			const passed = await this.requireQuizPassed(playerId);
+			if (!passed) {
+				this.quizSkipDicePlayerId = playerId;
+				this.quizSkipArrivePlayerId = playerId;
+				return undefined as PlayerOperationResult[T];
+			}
+		} else if (operationType === OperateType.UseChanceCard) {
+			// 答题过程中不单独启动机会卡等待计时，避免答题期间触发超时循环
+			const gate = this.quizGate;
+			if (gate && gate.playerId === playerId && gate.promise && gate.status !== "passed") {
+				const passed = await gate.promise;
+				if (!passed) return undefined as PlayerOperationResult[T];
+			}
+		}
+
 		// 真实玩家，使用带超时的方法
 		return await operationListener.onceAsyncWithTimeout(playerId, operationType, {
 			timeout: options?.timeout ?? this.defaultTimeoutMs,
 			defaultValue: options?.defaultValue ?? (undefined as any),
 		});
+	}
+
+	/** 重置当前回合的答题门禁状态 */
+	private resetQuizGate(): void {
+		this.quizGate = null;
+		this.quizSkipDicePlayerId = null;
+		this.quizSkipArrivePlayerId = null;
+	}
+
+	/**
+	 * 掷骰前答题门禁：向当前玩家发送答题请求并等待结果
+	 * 答对返回 true（允许掷骰）；答错或超时返回 false（本回合直接跳过）
+	 */
+	private async requireQuizPassed(playerId: string): Promise<boolean> {
+		const player = this.players.get(playerId);
+		if (!player || player.isAI) return true;
+
+		if (!this.quizGate || this.quizGate.playerId !== playerId) {
+			this.quizGate = { playerId, status: "asking", promise: null };
+		}
+		const gate = this.quizGate;
+		if (gate.status === "passed") return true;
+		if (gate.status === "failed") return false;
+
+		if (!gate.promise) {
+			gate.promise = (async () => {
+				this.setCurrentEventName(`等待${player.name}答题`);
+				const timeoutId = randomString(16);
+				sendToUsers([playerId], {
+					type: SocketMsgType.QuizRequest,
+					source: SocketMsgSource.Server,
+					data: { playerId, timeoutId },
+				});
+				const timeout = Math.max(this.defaultTimeoutMs, GameProcess.QUIZ_TIMEOUT_MS);
+				const result = await operationListener.onceAsyncWithTimeout(playerId, OperateType.QuizResult, {
+					timeout,
+					timeoutId,
+					match: (res) => res?.timeoutId === timeoutId,
+					defaultValue: { timeoutId, correct: false },
+				});
+				const passed = result?.correct === true;
+				gate.status = passed ? "passed" : "failed";
+				if (!passed) {
+					this.msgNotifyBroadcast("warning", `${player.name} 答题失败，本回合跳过`);
+					this.gameLogBroadcast(
+						`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 答题失败，本回合直接跳过`,
+					);
+				}
+				return passed;
+			})();
+		}
+		return gate.promise;
 	}
 
 	public emitPlayerOperation<T extends OperateType>(

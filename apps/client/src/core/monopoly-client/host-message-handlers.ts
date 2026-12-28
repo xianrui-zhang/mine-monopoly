@@ -33,6 +33,7 @@ import { createVNode } from "vue";
 import PropertyInfoVue from "@src/components/common/property-card.vue";
 import { useGameData, useMapData, useResourceStore } from "@src/store/game";
 import { getCurrentClientPlayerId, useLocalParty } from "@src/store/local-party";
+import { useEduQuiz } from "@src/store/edu-quiz";
 import { GameMap } from "@mine-monopoly/utils/protos/game-map";
 import { loadGameMapFromFile, loadGameMapFromServer } from "@src/utils/file/game-map";
 import { base64ToArrayBuffer } from "@mine-monopoly/utils";
@@ -223,6 +224,9 @@ export function handleServerSocketMessage(msg: ServerSocketMessage, client: Mono
 			break;
 		case SocketMsgType.FormDialog:
 			handleFormDialog(msg, client);
+			break;
+		case SocketMsgType.QuizRequest:
+			handleQuizRequest(msg, client);
 			break;
 		case SocketMsgType.TargetSelectDialog:
 			handleTargetSelect(msg, client);
@@ -761,6 +765,12 @@ const handleConfirmDialog: ServerMessageHandler<SocketMsgType.ConfirmDialog> = (
 				},
 			});
 		});
+};
+
+const handleQuizRequest: ServerMessageHandler<SocketMsgType.QuizRequest> = (msg) => {
+	const data = msg.data;
+	if (!data) return;
+	useEduQuiz().openRequest({ playerId: data.playerId, timeoutId: data.timeoutId || "" });
 };
 
 const handleFormDialog: ServerMessageHandler<SocketMsgType.FormDialog> = (msg, client) => {
