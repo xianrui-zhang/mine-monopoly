@@ -15,7 +15,7 @@ import { useMonopolyClient, type MonopolyClient } from "@src/core/monopoly-clien
 import { useMapData } from "@src/store/game";
 import { SaveManager, type SaveRecord } from "@src/core/save";
 import type { FormSchema, GameMapInDb, GameSetting, UserInRoomInfo } from "@mine-monopoly/types";
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import RolePreviewer from "../shared/role-previewer.vue";
 import { vStagger } from "@src/directives";
@@ -68,6 +68,27 @@ const roleTargetUserId = ref("");
 const gameSettingFormVisible = ref(false);
 const saveDialogVisible = ref(false);
 const saveRecords = ref<SaveRecord[]>([]);
+
+onMounted(async () => {
+	if (roomInfoStore.mapId) return;
+
+	useLoading().showLoading("正在加载默认地图...");
+	try {
+		const fileName = "非常好地图.fpmap";
+		const response = await fetch(
+			`${import.meta.env.BASE_URL}monopoly-maps/${encodeURIComponent(fileName)}`,
+		);
+		if (!response.ok) throw new Error(`读取默认地图失败 (HTTP ${response.status})`);
+		await applyMapChange(
+			{ from: "custom", data: new Uint8Array(await response.arrayBuffer()), fileName },
+			"正在加载默认地图...",
+		);
+	} catch (error) {
+		FPMessage({ type: "error", message: `默认地图加载失败: ${error instanceof Error ? error.message : "未知错误"}` });
+	} finally {
+		useLoading().hideLoading();
+	}
+});
 
 watch(
 	() => roomInfoStore.mapId,
