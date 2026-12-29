@@ -44,4 +44,11 @@
 	  gap: .6rem;
 		z-index: var(--z-ui);
 	}
+
+	/* 窄屏下隐藏工具按钮的文字标签，只保留图标，避免状态栏溢出 */
+	@media (max-width: 900px) {
+		.status-bar :deep(.btn-text) {
+			display: none;
+		}
+	}
 </style>

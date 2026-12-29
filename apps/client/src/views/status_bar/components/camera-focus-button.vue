@@ -20,18 +20,26 @@ const focusCamera = () => {
 <template>
 	<button v-if="visible" @click="focusCamera" class="camera-focus-button btn-small" title="回归视角">
 		<FontAwesomeIcon icon="crosshairs" />
+		<span class="btn-text">回归</span>
 	</button>
 </template>
 
 <style lang="scss" scoped>
 .camera-focus-button {
 	height: 2.5rem;
-	width: 2.5rem;
+	min-width: 2.5rem;
+	padding: 0 0.5rem;
 	border-radius: 0.5rem;
 	font-size: 1.1rem;
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	gap: 0.4rem;
+	gap: 0.3rem;
+}
+
+.btn-text {
+	font-size: 0.78rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
 }
 </style>

@@ -34,6 +34,7 @@ async function handleSave() {
 	<button v-if="isOwner && isInGame" @click="handleSave" class="save-button btn-small" :disabled="saving" title="保存游戏">
 		<FontAwesomeIcon v-if="!saving" icon="floppy-disk" />
 		<FontAwesomeIcon v-else icon="spinner" spin />
+		<span class="btn-text">存档</span>
 	</button>
 </template>
 
@@ -43,18 +44,25 @@ async function handleSave() {
 
 .save-button {
 	height: 2.5rem;
-	width: 2.5rem;
+	min-width: 2.5rem;
+	padding: 0 0.5rem;
 	border-radius: 0.5rem;
 	font-size: 1.1rem;
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	gap: 0.4rem;
+	gap: 0.3rem;
 	// 使用默认 --btn-bg，box-shadow 已在 ui.scss 中自适应
 
 	&:disabled {
 		opacity: 0.6;
 		cursor: not-allowed;
 	}
+}
+
+.btn-text {
+	font-size: 0.78rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
 }
 </style>

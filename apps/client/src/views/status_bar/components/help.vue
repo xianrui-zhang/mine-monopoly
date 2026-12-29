@@ -11,7 +11,7 @@ const helpHtml = computed(() => marked.parse(helpContent) as string);
 </script>
 
 <template>
-	<button @click="helpVisible = true" class="help-button btn-small" title="帮助"><FontAwesomeIcon icon="question" /></button>
+	<button @click="helpVisible = true" class="help-button btn-small" title="帮助"><FontAwesomeIcon icon="question" /><span class="btn-text">帮助</span></button>
 	<FpDialog :style="'width: 70%; height: 70%;'" v-model:visible="helpVisible" :cancel-text="''">
 		<template #title>帮助 / Tips</template>
 		<div class="help-container" v-html="helpHtml"></div>
@@ -21,13 +21,20 @@ const helpHtml = computed(() => marked.parse(helpContent) as string);
 <style lang="scss" scoped>
 .help-button {
 	height: 2.5rem;
-	width: 2.5rem;
+	min-width: 2.5rem;
+	padding: 0 0.5rem;
 	border-radius: 0.5rem;
 	font-size: 1.1rem;
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	gap: 0.4rem;
+	gap: 0.3rem;
+}
+
+.btn-text {
+	font-size: 0.78rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
 }
 .help-container {
 	:deep(h2),

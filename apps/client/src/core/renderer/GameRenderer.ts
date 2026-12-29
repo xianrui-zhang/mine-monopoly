@@ -64,7 +64,7 @@ const MIN_SPEECH_BUBBLE_HEIGHT = 56;
 /** TextSprite 的文字高度占纹理画布高度的比例（画布为 fontSize×10，文字为 fontSize） */
 const TEXT_SPRITE_TEXT_HEIGHT_RATIO = 0.1;
 /** 俯视棋盘下文字标签的目标屏幕文字高度（CSS px） */
-const TOP_DOWN_TEXT_TARGET_PX = 14;
+const TOP_DOWN_TEXT_TARGET_PX = 17;
 /** 俯视棋盘下文字标签的最大放大倍数，避免大地图上标签过度重叠 */
 const TOP_DOWN_TEXT_MAX_SCALE = 6;
 /** 角色立绘平面为 1×1，平铺后占据一格，半格即头顶到中心的距离 */
@@ -707,10 +707,10 @@ export class GameRenderer {
 		gameInfo.properties.forEach((property) => {
 			const textSprite = new TextSprite(
 				`${property.name}\n可购买: ${Math.round(property.sellCost)} 元`,
-				64,
+				88,
 				"#000000",
-				10,
-				82,
+				12,
+				112,
 			);
 			// textSprite.getSprite().scale.set(2.5, 2.5, 2.5);
 			// 标记地皮文字：俯视下只有这类标签会被限制在一格地皮以内
