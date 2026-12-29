@@ -6,8 +6,6 @@ import { useLoading, useSettig } from "@src/store";
 import { getGameMapById } from "../api/map";
 import { useMapData, useResourceStore } from "@src/store/game";
 import { formatBytes } from "@src/utils";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader";
-import { getDracoLoader } from "../draco/draco";
 
 /**
  * 地图在写入客户端 store / Worker 前必须满足的 MapPath 运行时前置条件。
@@ -323,6 +321,10 @@ async function loadMapDataToResourceStore(mapData: {
 }
 
 export async function getModelById(modelId: string) {
+	const [{ GLTFLoader }, { getDracoLoader }] = await Promise.all([
+		import("three/examples/jsm/loaders/GLTFLoader"),
+		import("../draco/draco"),
+	]);
 	const loader = new GLTFLoader();
 	const modelInfo = useResourceStore().getRecourceById(modelId);
 	if (!modelInfo) throw Error(`找不到id为 ${modelId} 的模型资源`);

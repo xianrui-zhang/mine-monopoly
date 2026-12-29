@@ -6,7 +6,7 @@ import { exitFullScreen, randomString, setTimeOutAsync } from "@src/utils";
 import { startTokenRefreshTimer, stopTokenRefreshTimer, ensureValidAuth } from "@src/utils/api/index";
 import { FPMessage } from "@mine-monopoly/ui";
 import { useUserInfo } from "@src/store";
-import { LoginDiceRenderer } from "@src/core/three/LoginDiceRenderer";
+import type { LoginDiceRenderer } from "@src/core/three/LoginDiceRenderer";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import FpPopover from "@src/components/utils/fp-popover/fp-popover.vue";
 import LoginExtra from "@src/views/login/components/login-extra.vue";
@@ -66,6 +66,7 @@ async function getUserInfoToRoomList() {
 		showLoginMode.value = false;
 		showDice.value = true;
 		nextTick(async () => {
+			const { LoginDiceRenderer } = await import("@src/core/three/LoginDiceRenderer");
 			const canvasEl = document.getElementById("dice-canvas") as HTMLCanvasElement;
 			loginCodeRenderer = new LoginDiceRenderer(canvasEl, diceRotate);
 			await loginCodeRenderer.initDice();

@@ -20,6 +20,7 @@ fontStyle.textContent = `
 		src: url("${isPC() ? contentFontAllUrl : contentFontUrl}") format("woff2");
 		font-style: normal;
 		font-weight: normal;
+		font-display: swap;
 		ascent-override: 100%;
 	}
 `;
