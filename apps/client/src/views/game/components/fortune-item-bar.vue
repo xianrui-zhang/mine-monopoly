@@ -1,19 +1,25 @@
 <script setup lang="ts">
 import { computed, ref, toRaw } from "vue";
-import { useUtil } from "@src/store";
 import { useGameData } from "@src/store/game";
-import { getCurrentClientPlayerId } from "@src/store/local-party";
+import { getCurrentClientPlayerId, useLocalParty } from "@src/store/local-party";
 import { TargetSelectType, type FortuneItemInfo } from "@mine-monopoly/types";
 import { FPMessage } from "@mine-monopoly/ui";
 import { showTargetSelector } from "@src/components/common/target-seletor";
 import { useMonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
 
 const gameInfoStore = useGameData();
-const utilStore = useUtil();
+const localPartyStore = useLocalParty();
 
 const me = computed(() => gameInfoStore.players.find((player) => player.id === getCurrentClientPlayerId()));
 const items = computed(() => me.value?.fortuneItems || []);
-const canUse = computed(() => utilStore.canUseCard);
+/** 是否轮到当前操作者：道具卡在自己的回合内随时可用（掷骰前/掷骰后均可，遥控骰子除外） */
+const canUse = computed(() => {
+	if (localPartyStore.isActive) {
+		return Boolean(localPartyStore.activePlayerId) && localPartyStore.activePlayerId === localPartyStore.currentTurnPlayerId;
+	}
+	const currentPlayer = me.value;
+	return currentPlayer ? gameInfoStore.currentPlayerIdInRound === currentPlayer.id : false;
+});
 
 // 遥控骰子点数选择弹窗
 const dicePickerItem = ref<FortuneItemInfo | null>(null);
@@ -37,7 +43,7 @@ function sendUse(item: FortuneItemInfo, targetId?: string, value?: number) {
 }
 
 function handleItemClick(item: FortuneItemInfo) {
-	if (!utilStore.canUseCard) return;
+	if (!canUse.value) return;
 	if (item.targetType === "dice") {
 		dicePickerItem.value = item;
 		return;
@@ -109,9 +115,9 @@ function handlePickDiceTotal(value: number) {
 </script>
 
 <template>
-	<div v-if="items.length > 0" class="fortune-item-bar">
+	<div v-if="items.length > 0" class="fortune-item-bar" :class="{ 'is-usable': canUse }">
 		<div class="fortune-item-title">
-			🎒 道具卡 <span class="fortune-item-tip">{{ canUse ? "点击使用" : "轮到你时可用" }}</span>
+			🎒 道具卡 <span class="fortune-item-tip">{{ canUse ? "轮到你啦，点击使用" : "轮到你时可用" }}</span>
 		</div>
 		<div class="fortune-item-list">
 			<button
@@ -173,6 +179,29 @@ function handlePickDiceTotal(value: number) {
 	display: flex;
 	align-items: center;
 	gap: 0.35rem;
+}
+
+.fortune-item-bar.is-usable {
+	.fortune-item-title {
+		color: #fef08a;
+	}
+
+	.fortune-item-tip {
+		color: #fff;
+		opacity: 1;
+	}
+
+	.fortune-item-card:not(:disabled) {
+		animation: fortune-item-pulse 1.6s ease-in-out infinite;
+	}
+}
+
+@keyframes fortune-item-pulse {
+	50% {
+		box-shadow:
+			0 0.25rem 0.6rem rgba(15, 23, 42, 0.35),
+			0 0 0.7rem rgba(255, 215, 0, 0.85);
+	}
 }
 
 .fortune-item-tip {

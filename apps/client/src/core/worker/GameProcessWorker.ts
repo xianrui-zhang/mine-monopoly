@@ -563,6 +563,8 @@ export class GameProcess implements IGameProcess {
 	private quizSkipDicePlayerId: string | null = null;
 	/** 本回合答题失败后，跳过到达事件 */
 	private quizSkipArrivePlayerId: string | null = null;
+	/** 本回合已掷骰的玩家 id（遥控骰子需在掷骰前使用） */
+	private currentRoundDiceRolledPlayerId: string | null = null;
 	/** 答题等待超时（毫秒），不短于 45 秒，避免和回合操作倒计时互相干扰 */
 	private static readonly QUIZ_TIMEOUT_MS = 45000;
 	/** 随机事件卡等待玩家确认的超时（毫秒），超时后自动继续，避免流程卡住 */
@@ -1916,6 +1918,7 @@ export class GameProcess implements IGameProcess {
 					this.setCurrentEventName(`${player.name} 答错了，本回合跳过`);
 					return { diceResult: [] };
 				}
+				this.currentRoundDiceRolledPlayerId = player.id;
 				this.setCurrentEventName(`${player.name} 正在掷骰子`);
 				const { dices } = payload;
 				let diceResult = dices.map((d) => d.roll());
@@ -2724,6 +2727,7 @@ export class GameProcess implements IGameProcess {
 		this.quizGate = null;
 		this.quizSkipDicePlayerId = null;
 		this.quizSkipArrivePlayerId = null;
+		this.currentRoundDiceRolledPlayerId = null;
 	}
 
 	/**
@@ -4475,6 +4479,10 @@ export class GameProcess implements IGameProcess {
 
 		// 前置校验（校验失败不消耗道具卡）
 		if (item.itemId === "remote_dice") {
+			if (this.currentRoundDiceRolledPlayerId === player.id) {
+				fail("遥控骰子需要在掷骰子之前使用");
+				return;
+			}
 			const range = this.getDiceTotalRange(player);
 			if (payload.value === undefined || !range.values.includes(Number(payload.value))) {
 				fail(`请输入有效的骰子总点数（${range.min}~${range.max}）`);

@@ -207,6 +207,7 @@ onBeforeUnmount(() => {
 						<template v-if="active.correct">
 							✅ 回答正确！现在可以掷骰子了
 							<button type="button" class="edu-feedback-btn" @click="handleClickedCorrect">去掷骰子</button>
+							<div class="edu-quiz-ok-tip">也可以先点左下角的道具卡，再掷骰子哦</div>
 						</template>
 						<template v-else>
 							❌ 回答错误，正确答案：{{ question.answer }}
@@ -427,6 +428,13 @@ onBeforeUnmount(() => {
 	}
 
 	.edu-quiz-pass-tip {
+		margin-top: 0.2rem;
+		font-size: 0.82rem;
+		font-weight: 400;
+		color: #6b7280;
+	}
+
+	.edu-quiz-ok-tip {
 		margin-top: 0.2rem;
 		font-size: 0.82rem;
 		font-weight: 400;

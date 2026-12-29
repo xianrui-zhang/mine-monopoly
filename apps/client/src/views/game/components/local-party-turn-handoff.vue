@@ -1,8 +1,22 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
+import { useLocalParty } from "@src/store/local-party";
+import { useGameData } from "@src/store/game";
 
 const props = defineProps<{ visible: boolean; playerName: string }>();
 const emit = defineEmits<{ continue: [] }>();
+
+const localPartyStore = useLocalParty();
+const gameDataStore = useGameData();
+const turnPlayer = computed(() =>
+	gameDataStore.players.find((player) => player.id === localPartyStore.currentTurnPlayerId),
+);
+/** 即将行动的玩家手里有道具卡 / 机会卡时，在回合开始提示可以先使用 */
+const hasCards = computed(() => {
+	const player = turnPlayer.value;
+	if (!player) return false;
+	return (player.fortuneItems?.length || 0) + (player.chanceCards?.length || 0) > 0;
+});
 
 // 每次回合切换都提示「轮到谁的回合」，方便小朋友确认设备该交给谁（不提供跳过选项）
 const displayVisible = ref(props.visible);
@@ -27,6 +41,7 @@ function handleContinue() {
 				<p class="handoff-kicker">本地派对 · 交接设备</p>
 				<h2>轮到 {{ playerName || "下一位玩家" }} 的回合！</h2>
 				<p class="handoff-tip">请把设备交给 {{ playerName || "下一位玩家" }} 哦～</p>
+				<p v-if="hasCards" class="handoff-cards-tip">🎒 别忘了：开始回合后、掷骰子前，可以先点左下角的道具卡 / 机会卡使用</p>
 				<button type="button" class="handoff-button" @click="handleContinue">
 					我是 {{ playerName || "下一位玩家" }}，开始回合
 				</button>
@@ -70,6 +85,16 @@ h2 {
 	margin: 0;
 	line-height: 1.6;
 	font-size: 1.05rem;
+}
+.handoff-cards-tip {
+	margin: 0.9rem 0 0;
+	padding: 0.5rem 0.6rem;
+	border-radius: 0.6rem;
+	background: rgba(245, 158, 11, 0.15);
+	color: #92400e;
+	font-size: 0.95rem;
+	font-weight: 700;
+	line-height: 1.5;
 }
 .handoff-button {
 	width: 100%;
