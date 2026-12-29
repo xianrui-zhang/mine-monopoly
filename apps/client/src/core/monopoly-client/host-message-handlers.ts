@@ -237,6 +237,9 @@ export function handleServerSocketMessage(msg: ServerSocketMessage, client: Mono
 		case SocketMsgType.MessageCard:
 			handleMessageCardDialog(msg, client);
 			break;
+		case SocketMsgType.FortuneCard:
+			useEventBus().emit("fortune-card", msg.data);
+			break;
 		case SocketMsgType.LoadingControl:
 			handleLoadingControl(msg, client);
 			break;

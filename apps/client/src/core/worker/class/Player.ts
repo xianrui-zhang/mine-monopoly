@@ -12,6 +12,7 @@ import {
 	IModifierManager,
 	IPlayer,
 	IProperty,
+	MoneyTag,
 	MoneyTagType,
 	MapMoveDirection,
 	PlayerCommandMap,
@@ -33,6 +34,7 @@ import { clone } from "lodash";
 import type { PlayerSnapshot } from "@src/core/save/types";
 import { ChanceCard } from "./ChanceCard";
 import { pickSerializableFields } from "../utils/serialize";
+import type { DeityEffect } from "../deity-cards";
 
 export interface MapMovementHistoryEntry {
 	pathId: string;
@@ -48,6 +50,8 @@ export class Player implements IPlayer {
 	public money: number;
 	public properties: IProperty[] = [];
 	public chanceCards: IChanceCard[] = [];
+	/** 随机事件卡附身状态（财神/衰神等，纯 JSON 便于同步与存档） */
+	public deityEffects: DeityEffect[] = [];
 	/** @deprecated 仅用于旧 effectCode、旧存档和线性地图兼容；图移动以 positionMapItemId 为准。 */
 	public positionIndex: number;
 	/** 玩家当前位置的唯一运行时真相。 */
@@ -190,13 +194,14 @@ export class Player implements IPlayer {
 
 		this.commandBus.setHandler("player.money.gain", (payload) => {
 			const { money } = payload;
-			this.money += money;
+			this.money += Math.round(money * this.getDeityGainMultiplier());
 			return payload;
 		});
 
 		this.commandBus.setHandler("player.money.lose", async (payload) => {
-			const { money } = payload;
-			const moneyToLose = money > 0 ? money : 0;
+			const { money, tag } = payload;
+			const base = money > 0 ? money : 0;
+			const moneyToLose = base === 0 ? 0 : Math.round(base * this.getDeityLoseMultiplier(tag));
 			const success = this.money >= moneyToLose;
 			const actualCost = success ? moneyToLose : this.money;
 			this.money -= actualCost;
@@ -318,6 +323,53 @@ export class Player implements IPlayer {
 			...this.modifierManager.getBuffs(),
 			...this.buffManager.getBuffs(),
 		];
+	}
+
+	/** 财神/衰神等附身对收入的总倍率 */
+	public getDeityGainMultiplier(): number {
+		return (this.deityEffects || []).reduce((m, e) => m * (e.gainMultiplier ?? 1), 1);
+	}
+
+	/** 财神/衰神等附身对支出的总倍率（土地神/财神可免付过路费） */
+	public getDeityLoseMultiplier(tag?: MoneyTagType): number {
+		const effects = this.deityEffects || [];
+		if (tag === MoneyTag.PROPOERTY && effects.some((e) => e.tollMultiplier === 0)) return 0;
+		return effects.reduce((m, e) => m * (e.loseMultiplier ?? 1), 1);
+	}
+
+	/** 施加附身状态（同类型刷新而非叠加） */
+	public addDeityEffect(effect: DeityEffect): void {
+		if (!this.deityEffects) this.deityEffects = [];
+		const existing = this.deityEffects.findIndex((e) => e.slug === effect.slug);
+		if (existing >= 0) this.deityEffects[existing] = effect;
+		else this.deityEffects.push(effect);
+		this.syncDeityBuffs();
+	}
+
+	/** 每个玩家回合结束时递减附身剩余回合，到期移除 */
+	public tickDeityEffects(): void {
+		if (!this.deityEffects || this.deityEffects.length === 0) return;
+		this.deityEffects = this.deityEffects
+			.map((e) => ({ ...e, remainingRounds: e.remainingRounds - 1 }))
+			.filter((e) => e.remainingRounds > 0);
+		this.syncDeityBuffs();
+	}
+
+	/** 同步附身状态到 BUFF 面板 */
+	public syncDeityBuffs(): void {
+		if (!this.buffManager) return;
+		this.buffManager.removeByTag("deity");
+		for (const effect of this.deityEffects || []) {
+			this.buffManager.addBuff({
+				id: effect.id,
+				name: `${effect.emoji} ${effect.name}`,
+				description: effect.description,
+				source: "随机事件",
+				triggerTiming: "回合",
+				triggerTimes: effect.remainingRounds,
+				tags: effect.tags,
+			});
+		}
 	}
 
 	public isAIThinking(): boolean {
@@ -553,5 +605,9 @@ export class Player implements IPlayer {
 
 		// 修饰器恢复 — 新签名: restoreModifiers(snaps, mapData)
 		(this.modifierManager as any).restoreModifiers(snapshot.modifiers, gameProcess?.mapData);
+
+		// 随机事件附身 BUFF 展示恢复
+		if (!this.deityEffects) this.deityEffects = [];
+		this.syncDeityBuffs();
 	}
 }

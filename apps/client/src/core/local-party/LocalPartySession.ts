@@ -44,6 +44,7 @@ const PLAYER_ACTION_TYPES = new Set<SocketMsgType>([
 	SocketMsgType.ButtonStateChanged,
 	SocketMsgType.ButtonRemove,
 	SocketMsgType.MessageCard,
+	SocketMsgType.FortuneCard,
 	SocketMsgType.ConfirmDialog,
 	SocketMsgType.FormDialog,
 	SocketMsgType.TargetSelectDialog,

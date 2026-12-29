@@ -41,6 +41,7 @@ export const enum SocketMsgType {
 	TargetSelectDialog = "TargetSelectDialog", //在客户端唤起目标选择dialog
 	ItemSelectDialog = "ItemSelectDialog", //在客户端唤起自定义选择dialog
 	MessageCard = "MessageCard", //在客户端唤起信息无交互的dialog
+	FortuneCard = "FortuneCard", //随机事件卡（财神/衰神等）演出
 	UI = "UI", //在客户端增添UI
 	/** 表单对话框 */
 	FormDialog = "FormDialog",

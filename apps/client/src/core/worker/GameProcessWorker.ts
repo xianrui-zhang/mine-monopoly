@@ -67,6 +67,7 @@ import {
 } from "@mine-monopoly/types";
 import { allRuntimeEnums } from "./runtime-enums";
 import { ButtonController } from "./ButtonController";
+import { buildFortuneCardNotice, createDeityEffect, drawFortuneCard } from "./deity-cards";
 
 import { Player, type MapMovementHistoryEntry } from "./class/Player";
 import { Property } from "./class/Property";
@@ -2138,6 +2139,7 @@ export class GameProcess implements IGameProcess {
 				this.currentRoundPlayer = player;
 				this.roundTurnNotify(player.id);
 				this.gameDataBroadcast();
+				await this.triggerRandomFortuneEvent(player);
 				const context: PlayerRoundContext = {
 					currentRoundPlayer: player,
 				};
@@ -2156,6 +2158,8 @@ export class GameProcess implements IGameProcess {
 					continue;
 				}
 				await player.commandBus.execute({ type: "player.round.end", payload: { player } });
+				player.tickDeityEffects();
+				this.gameDataBroadcast();
 			}
 
 			//回合结束阶段
@@ -4261,6 +4265,45 @@ export class GameProcess implements IGameProcess {
 			data: { option },
 		});
 		await this.sleep(option.duration);
+	}
+
+	/**
+	 * 大富翁4 风格随机事件卡：每个玩家回合开始时按概率抽卡并演出。
+	 * 财神/衰神等附身状态写入 Player.deityEffects，随 PlayerInfo 与存档自动同步。
+	 */
+	private async triggerRandomFortuneEvent(player: Player): Promise<void> {
+		if (player.isBankrupted || Math.random() >= 0.35) return;
+
+		const card = drawFortuneCard();
+		const notice = buildFortuneCardNotice(card, player.id, player.name);
+		this.gameBroadcast({
+			type: SocketMsgType.FortuneCard,
+			source: SocketMsgSource.Server,
+			data: notice,
+		});
+
+		if (card.kind === "aura") {
+			player.addDeityEffect(createDeityEffect(card));
+			this.gameLogBroadcast(
+				`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 抽到「${card.name}」：${card.effectText}`,
+			);
+		} else if (card.cash) {
+			const amount = Math.abs(Math.round(card.cash * this.currentMultiplier));
+			if (card.cash > 0) {
+				await player.gain(amount, MoneyTag.CARD);
+				this.gameLogBroadcast(
+					`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 抽到「${card.name}」，获得 ${amount}￥`,
+				);
+			} else {
+				const res = await player.cost(amount, MoneyTag.CARD);
+				this.gameLogBroadcast(
+					`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 抽到「${card.name}」，支付 ${res.actualCost}￥`,
+				);
+			}
+		}
+		this.gameDataBroadcast();
+		await this.waitIfPaused();
+		await this.sleep(1600);
 	}
 
 	public async requestAIDecision(playerId: string, prompt: AIDecisionPrompt): Promise<AIDecisionSelection | null> {

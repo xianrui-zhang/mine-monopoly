@@ -25,6 +25,7 @@
 	import GameButtonsPanel from "./components/game-buttons-panel.vue";
 import LocalPartyTurnHandoff from "./components/local-party-turn-handoff.vue";
 import EduQuizModal from "./components/edu-quiz-modal.vue";
+import FortuneCardOverlay from "./components/fortune-card-overlay.vue";
 	import { useGameData, useMapData } from "@src/store/game";
 	import { useLocalParty, getCurrentClientPlayerId } from "@src/store/local-party";
 	import { CustomUI, GameMap, UISchema, MapEventChangedData } from "@mine-monopoly/types";
@@ -303,6 +304,9 @@ import EduQuizModal from "./components/edu-quiz-modal.vue";
 
 			<!-- 我的题库：掷骰前答题弹窗 -->
 			<EduQuizModal />
+
+			<!-- 大富翁4 风格随机事件卡演出 -->
+			<FortuneCardOverlay />
 
 			<!-- 金钱粒子系统：放在 ui-container 外部，避免 pointer-events 冲突 -->
 

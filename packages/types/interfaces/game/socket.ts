@@ -22,6 +22,21 @@ import { Role, User, UserInRoomInfo } from "./item";
 import { DiceResult } from "./util";
 import type { MapMovementSegment, MapPathChoiceRequest } from "./map";
 
+/** 随机事件卡（财神/衰神等）的客户端演出数据 */
+export interface FortuneCardNotice {
+	cardId: string;
+	name: string;
+	emoji: string;
+	color: string;
+	accent: string;
+	theme: "blessing" | "curse" | "neutral";
+	description: string;
+	effectText: string;
+	playerId: string;
+	playerName: string;
+	duration: number;
+}
+
 /**
  * WebSocket 消息类型
  * 用于 Monopoly 特定的 WebSocket 通信
@@ -715,6 +730,16 @@ export interface SocketMessageDataType {
 			/** 消息卡片选项 */
 			option: MessageCardOption;
 		};
+	};
+
+	/**
+	 * 随机事件卡（财神/衰神等）演出
+	 */
+	[SocketMsgType.FortuneCard]: {
+		/** 客户端发送的数据（不支持） */
+		client: never;
+		/** 服务器发送的卡片信息 */
+		server: FortuneCardNotice;
 	};
 
 	/**
