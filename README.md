@@ -333,38 +333,9 @@ docker compose -f docker/docker-compose.yml up -d
 **Q: 没有 TURN 服务器能玩吗？**
 局域网环境下 WebRTC 通常可以建立直连。跨 NAT 场景需要 TURN 服务器中继。Docker 部署已包含预配置的 coturn。
 
-## ⭐ Star History
-
-<div align="center">
-<a href="https://www.star-history.com/?repos=FatPaper-1874%2Fmine-monopoly&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=FatPaper-1874/mine-monopoly&type=date&theme=dark&legend=top-left&sealed_token=QvjMRs7oXZPLjXIrU1HAs47y9yVNgeten1s35XZDhWZVHeBr9hFDHOMvf_vxj_Afq-hwD7qBN8a1oEr-E1tE9zmaATtFNtGnoF-i2Q4-AwD_NZrfxaHouzYkZhsAdl8Q9nhSP2Tvd5LkwB30Ncj7dUrbbD0JIlagqmbxBczlOBRzYwZGbesA_2BD_g3n" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=FatPaper-1874/mine-monopoly&type=date&legend=top-left&sealed_token=QvjMRs7oXZPLjXIrU1HAs47y9yVNgeten1s35XZDhWZVHeBr9hFDHOMvf_vxj_Afq-hwD7qBN8a1oEr-E1tE9zmaATtFNtGnoF-i2Q4-AwD_NZrfxaHouzYkZhsAdl8Q9nhSP2Tvd5LkwB30Ncj7dUrbbD0JIlagqmbxBczlOBRzYwZGbesA_2BD_g3n" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=FatPaper-1874/mine-monopoly&type=date&legend=top-left&sealed_token=QvjMRs7oXZPLjXIrU1HAs47y9yVNgeten1s35XZDhWZVHeBr9hFDHOMvf_vxj_Afq-hwD7qBN8a1oEr-E1tE9zmaATtFNtGnoF-i2Q4-AwD_NZrfxaHouzYkZhsAdl8Q9nhSP2Tvd5LkwB30Ncj7dUrbbD0JIlagqmbxBczlOBRzYwZGbesA_2BD_g3n" />
- </picture>
-</a>
-</div>
-
-## 支持
-
-如果觉得 MineMonopoly 好玩或者对你有帮助，欢迎请作者喝杯咖啡 ☕
-
-<div align="center">
-
-<img src="docs/images/reward-qr.png" alt="赞赏码" width="400"/>
-
-</div>
-
 ## 官方地图源文件获取
 
 可以通过：[爱发电平台](https://ifdian.net/a/fatpaper)获取
-
-## 致谢
-
-- 客户端字体：[Resource Han Rounded](https://github.com/CyanoHao/Resource-Han-Rounded)
-
-[![AtomGitStars](https://atomgit.com/FatPaper-1874/mine-monopoly/star/new_badge.svg)](https://atomgit.com/FatPaper-1874/mine-monopoly)
-
 
 ## 许可证
 
