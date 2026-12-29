@@ -51,6 +51,7 @@ import { getDracoLoader } from "@src/utils/draco/draco";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader";
 import { MapPathChoiceSceneController, setMapPathChoiceArrowFactory } from "./MapPathChoiceSceneController";
 import { BoardBounds, CameraRig, ViewMode } from "./CameraRig";
+import { createProceduralBuilding, isDefaultHouseModelSet } from "./ProceduralBuilding";
 
 const PLAY_MODEL_SIZE = 0.7;
 const loadingMask = useLoading();
@@ -1887,39 +1888,60 @@ export class GameRenderer {
 
 		const modelIdList = newProperty.buildingModelIdList ?? mapInfo.buildingModelIdList;
 		if (!modelIdList || modelIdList.length === 0) return;
-		const getModel = (index: number) => {
-			const id = modelIdList[index];
-			const modelData = id ? this.mapModules.get(id) : undefined;
-			return modelData?.scene;
-		};
-		const buildModel = getModel(newProperty.level) ?? getModel(modelIdList.length - 1);
 
-		if (!buildModel) return;
-		const propertyBuildModel = buildModel.clone();
+		// 默认地图自带的房屋-lv0/1/2 模型外形过于接近，升级看不出差别；
+		// 此时用程序化多级 3D 建筑替换，自定义地图的建筑模型仍按原样渲染。
+		const useProcedural = isDefaultHouseModelSet(modelIdList, (id) => useResourceStore().getRecourceById(id)?.name);
+
+		let propertyBuildModel: THREE.Group;
+		let animatedTarget: THREE.Object3D;
+		let buildingHeight = 1;
+
+		if (useProcedural) {
+			const { group: body, height } = createProceduralBuilding(newProperty.level, newProperty.owner?.color);
+			propertyBuildModel = new THREE.Group();
+			propertyBuildModel.add(body);
+			animatedTarget = body;
+			buildingHeight = height;
+		} else {
+			const getModel = (index: number) => {
+				const id = modelIdList[index];
+				const modelData = id ? this.mapModules.get(id) : undefined;
+				return modelData?.scene;
+			};
+			const buildModel = getModel(newProperty.level) ?? getModel(modelIdList.length - 1);
+			if (!buildModel) return;
+			propertyBuildModel = buildModel.clone();
+			animatedTarget = propertyBuildModel;
+			propertyBuildModel.traverse((object) => {
+				if (object.userData.name) {
+					const meshName = object.userData.name as string;
+					if (meshName.includes("color")) {
+						object.traverse((o) => {
+							//@ts-ignore
+							if (o.isMesh) {
+								const basicMaterial = new THREE.MeshStandardMaterial();
+								if (newProperty.owner) {
+									basicMaterial.color = new THREE.Color(Number(newProperty.owner.color.replace("#", "0x")));
+								} else {
+									basicMaterial.color.set("#cccccc");
+								}
+								(<THREE.Mesh>o).material = basicMaterial;
+							}
+						});
+					}
+				}
+			});
+			const box = new THREE.Box3().setFromObject(propertyBuildModel);
+			buildingHeight = Math.max(0.8, box.getSize(new THREE.Vector3()).y);
+		}
+
 		propertyBuildModel.position.copy(targetMapItemModel.position);
 		// [修改] 设置为表面高度，替代 BLOCK_HEIGHT
 		propertyBuildModel.position.y = surfaceY;
 		propertyBuildModel.scale.copy(targetMapItemModel.scale);
 		propertyBuildModel.userData = { ...newProperty, isProperty: true };
-		propertyBuildModel.traverse((object) => {
-			if (object.userData.name) {
-				const meshName = object.userData.name as string;
-				if (meshName.includes("color")) {
-					object.traverse((o) => {
-						//@ts-ignore
-						if (o.isMesh) {
-							const basicMaterial = new THREE.MeshStandardMaterial();
-							if (newProperty.owner) {
-								basicMaterial.color = new THREE.Color(Number(newProperty.owner.color.replace("#", "0x")));
-							} else {
-								basicMaterial.color.set("#cccccc");
-							}
-							(<THREE.Mesh>o).material = basicMaterial;
-						}
-					});
-				}
-			}
-		});
+
 		const linkMapItem = mapInfo.mapItems.find((item) => {
 			if (!item.linkto) return false;
 			if (item.linkto === targetMapItem.id) return true;
@@ -1933,15 +1955,16 @@ export class GameRenderer {
 			lookat.copy(linkItem.position);
 			lookat.setY(linkSurfaceY);
 			propertyBuildModel.lookAt(lookat);
-			// propertyBuildModel.rotateY(-Math.PI / 2);
 		}
-		propertyBuildModel.scale.set(0, 0, 0);
+
+		animatedTarget.scale.set(0, 0, 0);
 		this.mapContainer.add(propertyBuildModel);
-		gsap.to(propertyBuildModel.scale, {
+		gsap.to(animatedTarget.scale, {
 			x: 1,
 			y: 1,
 			z: 1,
-			duration: 0.4,
+			duration: useProcedural ? 0.55 : 0.4,
+			ease: useProcedural ? "back.out(1.8)" : "power1.out",
 			onComplete: () => {
 				const houseItem = this.housesItems.get(newProperty.id);
 				if (houseItem) {
@@ -1960,10 +1983,7 @@ export class GameRenderer {
 						);
 					}
 					const textSpriteModel = houseItem.textSprite.getSprite();
-					const box = new THREE.Box3().setFromObject(propertyBuildModel);
-					// 计算边界框的高度
-					const size = box.getSize(new THREE.Vector3());
-					textSpriteModel.position.y = 1;
+					textSpriteModel.position.y = buildingHeight + 0.35;
 					propertyBuildModel.add(textSpriteModel);
 					houseItem.group = propertyBuildModel;
 				}
