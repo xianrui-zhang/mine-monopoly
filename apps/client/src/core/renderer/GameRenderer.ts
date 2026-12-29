@@ -294,7 +294,9 @@ export class GameRenderer {
 					left: "0",
 					top: "0",
 					pointerEvents: "none",
-					zIndex: "var(--z-map-info)",
+					// 地图悬浮提示（地皮信息卡 / 事件说明卡）属于 3D 场景浮层，
+					// 保持高于普通游戏 UI，但必须低于弹窗层（--z-dialog），避免遮挡机会卡商店等弹窗内容
+					zIndex: "calc(var(--z-dialog, 50) - 1)",
 				});
 				container.appendChild(this.mapInfoRenderer.domElement);
 
