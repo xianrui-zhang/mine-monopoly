@@ -93,7 +93,7 @@ function handleLogout() {
 	<FpErrorBoundary>
 		<LoginExtra></LoginExtra>
 		<div class="hall-page">
-			<HeroTitle text="Mine Monopoly" />
+			<HeroTitle text="苒妞大富翁" />
 			<div class="room-router" ref="roomRouterRef">
 				<div class="user-container">
 					<userCard :avatar="user.avatar" :username="user.username" :color="user.color" />

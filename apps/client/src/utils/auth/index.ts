@@ -1,6 +1,5 @@
 import router from "@src/router";
 import { useUserInfo, useRoomInfo } from "@src/store";
-import { destoryMonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
 
 function safeLocalStorageGet(key: string): string | null {
 	try {
@@ -42,7 +41,7 @@ export function clearAuthAndRedirect() {
   roomInfoStore.$reset();
 
   // 销毁游戏客户端（如果存在）
-  destoryMonopolyClient();
+  window.dispatchEvent(new Event("monopoly:clear-auth"));
 
   // 跳转到登录页
   router.replace({ name: "login" });

@@ -2,6 +2,7 @@
 import { ref, onBeforeMount, onBeforeUnmount, reactive, onMounted, nextTick, h } from "vue";
 import router from "@src/router";
 import { __PROTOCOL__ } from "@src/../global.config";
+import { getPlatformType } from "@src/utils/platform";
 import { exitFullScreen, randomString, setTimeOutAsync } from "@src/utils";
 import { startTokenRefreshTimer, stopTokenRefreshTimer, ensureValidAuth } from "@src/utils/api/index";
 import { FPMessage } from "@mine-monopoly/ui";
@@ -62,14 +63,18 @@ onBeforeUnmount(() => {
 });
 
 async function getUserInfoToRoomList() {
+	const platform = getPlatformType();
+	const useDice = platform === "electron" || platform === "capacitor";
 	try {
 		showLoginMode.value = false;
-		showDice.value = true;
+		showDice.value = useDice;
 		nextTick(async () => {
-			const { LoginDiceRenderer } = await import("@src/core/three/LoginDiceRenderer");
-			const canvasEl = document.getElementById("dice-canvas") as HTMLCanvasElement;
-			loginCodeRenderer = new LoginDiceRenderer(canvasEl, diceRotate);
-			await loginCodeRenderer.initDice();
+			if (useDice) {
+				const { LoginDiceRenderer } = await import("@src/core/three/LoginDiceRenderer");
+				const canvasEl = document.getElementById("dice-canvas") as HTMLCanvasElement;
+				loginCodeRenderer = new LoginDiceRenderer(canvasEl, diceRotate);
+				await loginCodeRenderer.initDice();
+			}
 			let token = localStorage.getItem("token") || "";
 			if (token) {
 				//账号登录 — 先刷新 token，再获取用户信息
@@ -79,9 +84,10 @@ async function getUserInfoToRoomList() {
 					const userInfoStore = useUserInfo();
 					userInfoStore.$patch({ userId, useraccount, username, avatar, color });
 					startTokenRefreshTimer();
-					await setTimeOutAsync(1500);
+					if (useDice) await setTimeOutAsync(1500);
 					if (loginCodeRenderer) await loginCodeRenderer.showImage(avatar);
-					await setTimeOutAsync(2000, toRoomList);
+					if (useDice) await setTimeOutAsync(2000, toRoomList);
+					else toRoomList();
 					return;
 				} else {
 					showDice.value = false;
@@ -95,9 +101,10 @@ async function getUserInfoToRoomList() {
 				const { userId, useraccount = "", username, avatar = "", color } = JSON.parse(userInfo);
 				const userInfoStore = useUserInfo();
 				userInfoStore.$patch({ userId, useraccount, username, avatar, color });
-				await setTimeOutAsync(1500);
+				if (useDice) await setTimeOutAsync(1500);
 				if (loginCodeRenderer) await loginCodeRenderer.showImage("");
-				await setTimeOutAsync(2000, toRoomList);
+				if (useDice) await setTimeOutAsync(2000, toRoomList);
+				else toRoomList();
 				return;
 			}
 		});
@@ -153,7 +160,7 @@ function toRoomList() {
 
 <template>
 	<div @click.once="handleFirstClick" class="login-page">
-		<HeroTitle text="Mine Monopoly" />
+		<HeroTitle text="苒妞大富翁" :animate="false" />
 
 		<div class="front-cover" v-show="!firstClick">
 			<div class="login-code-container">

@@ -5,8 +5,9 @@ import gsap from "gsap";
 const props = withDefaults(
 	defineProps<{
 		text?: string;
+		animate?: boolean;
 	}>(),
-	{ text: "Mine Monopoly" },
+	{ text: "Mine Monopoly", animate: true },
 );
 
 // 每个字符包含：主字符、阴影1、阴影2
@@ -21,6 +22,7 @@ const titleEl = ref<HTMLElement | null>(null);
 onMounted(() => {
 	// 将文本拆分为字符数组，每个字符分配唯一 ID
 	chars.value = props.text.split("").map((char, id) => ({ char, id }));
+	if (!props.animate) return;
 
 	// 等待 DOM 渲染后执行动画
 	requestAnimationFrame(() => {

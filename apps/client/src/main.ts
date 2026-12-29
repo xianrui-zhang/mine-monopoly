@@ -6,18 +6,21 @@ import "@src/assets/ui.scss";
 import "@src/assets/font/font.css";
 import contentFontUrl from "./assets/font/ContentFont.woff2?url";
 import contentFontAllUrl from "./assets/font/ContentFont-all.woff2?url";
+import contentFontLoginUrl from "./assets/font/ContentFont-login.woff2?url";
 import { getPlatformType, isPC } from "./utils/platform";
 import { normalizeAIDecisionConfig } from "@src/core/ai/ai-decision-config";
 import { registerAIControlBridge } from "@src/core/ai/ai-control-bridge";
 import App from "./App.vue";
 import { initPlatform } from "./platform";
+import { useAudioManager } from "@src/utils/audio";
+import { initAutoSound } from "@src/utils/audio/auto-sound";
 
 // 根据平台动态加载 ContentFont：Electron 使用 ContentFont-all，网页使用 ContentFont
 const fontStyle = document.createElement("style");
 fontStyle.textContent = `
 	@font-face {
 		font-family: "ContentFont";
-		src: url("${isPC() ? contentFontAllUrl : contentFontUrl}") format("woff2");
+		src: url("${isPC() ? contentFontAllUrl : contentFontLoginUrl}") format("woff2");
 		font-style: normal;
 		font-weight: normal;
 		font-display: swap;
@@ -26,6 +29,11 @@ fontStyle.textContent = `
 `;
 document.head.appendChild(fontStyle);
 import router from "./router";
+router.afterEach((to) => {
+	if (to.name !== "login" && !isPC()) {
+		fontStyle.textContent = fontStyle.textContent.replace(contentFontLoginUrl, contentFontUrl);
+	}
+});
 import { createPinia } from "pinia";
 import { AXIOS_HANDLED_ERROR } from "@src/utils/api";
 import logService, { ErrorLevel, ErrorCategory } from "@src/utils/log";
@@ -258,7 +266,6 @@ async function initSettingStore() {
 	settingStore.aiDecisionConfig = normalizeAIDecisionConfig(settingStore.aiDecisionConfig);
 
 	// 同步设置到音频管理器
-	const { useAudioManager } = await import("@src/utils/audio");
 	const audioManager = useAudioManager();
 	audioManager.setAutoMusic(settingStore.autoMusic);
 	audioManager.setMasterVolume(settingStore.masterVolume);
@@ -286,7 +293,6 @@ async function initSettingStore() {
 	});
 
 	// 初始化全局按钮音效
-	const { initAutoSound } = await import("@src/utils/audio/auto-sound");
 	initAutoSound();
 }
 

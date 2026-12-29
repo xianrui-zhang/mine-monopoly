@@ -1043,7 +1043,7 @@ ipcMain.handle("local-map:import", async () => {
 		if (!status.writable) return { status: "failed", message: "本地地图仓库目录不可写" };
 		const result = await dialog.showOpenDialog({
 			properties: ["openFile"],
-			filters: [{ name: "MineMonopoly 地图", extensions: ["fpmap", "mmmap"] }],
+			filters: [{ name: "苒妞大富翁 地图", extensions: ["fpmap", "mmmap"] }],
 		});
 		if (result.canceled || result.filePaths.length === 0) return { status: "failed", message: "已取消导入" };
 		const sourcePath = result.filePaths[0];

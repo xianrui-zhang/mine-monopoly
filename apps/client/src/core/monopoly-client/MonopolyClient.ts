@@ -429,6 +429,7 @@ export class MonopolyClient {
 		}
 		// 移除 beforeunload 事件监听器
 		window.removeEventListener("beforeunload", destoryMonopolyClient);
+		window.removeEventListener("monopoly:clear-auth", destoryMonopolyClient);
 	}
 }
 
@@ -436,6 +437,7 @@ function useMonopolyClient(): MonopolyClient;
 function useMonopolyClient(options: MonopolyClientOptions): Promise<MonopolyClient>;
 function useMonopolyClient(options?: MonopolyClientOptions) {
 	window.addEventListener("beforeunload", destoryMonopolyClient, { once: true });
+	window.addEventListener("monopoly:clear-auth", destoryMonopolyClient, { once: true });
 	return options ? MonopolyClient.getInstance(options) : MonopolyClient.getInstance();
 }
 

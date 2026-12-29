@@ -1,7 +1,7 @@
 {
 	"appId": "com.fatpaper.minemonopoly.client",
 	"asar": true,
-	"productName": "MineMonopoly",
+	"productName": "苒妞大富翁",
 	"publish": [
 		{
 			"provider": "generic",

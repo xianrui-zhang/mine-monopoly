@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory, createWebHistory } from "vue-router";
 import { useLoading, useRoomInfo, useUserInfo } from "@src/store";
-import { destoryMonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
+import Login from "@src/views/login/login.vue";
 
 function componentLoadedInterceptor(loader: () => Promise<any>) {
 	return async () => {
@@ -18,7 +18,7 @@ function componentLoadedInterceptor(loader: () => Promise<any>) {
 import { getPlatformType } from "@src/utils/platform";
 
 const routes = [
-	{ path: "/", name: "login", component: componentLoadedInterceptor(() => import("@src/views/login/login.vue")) },
+	{ path: "/", name: "login", component: Login },
 	{
 		path: "/room-router",
 		name: "room-router",
@@ -36,11 +36,13 @@ const router = createRouter({
 	routes,
 });
 
-router.beforeEach((to, form) => {
+router.beforeEach(async (to, form) => {
 	switch (to.name) {
-		case "room-router":
+		case "room-router": {
+			const { destoryMonopolyClient } = await import("@src/core/monopoly-client/MonopolyClient");
 			destoryMonopolyClient();
 			break;
+		}
 		case "game":
 		case "room":
 			if (!useRoomInfo().roomId) {

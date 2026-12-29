@@ -1,15 +1,11 @@
 <script setup lang="ts">
 import Loading from "@src/components/utils/fp-loading/fp-loading.vue";
 import Background from "@src/views/background/background.vue";
-import StatusBar from "@src/views/status_bar/status_bar.vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { pageEnter, pageLeave } from "@src/utils/gsap/page-transition";
-import Chat from "@src/views/chat_log/chat_log.vue";
-import DanmakuContainer from "@src/views/danmaku/danmaku_container.vue";
 import { isMobileDevice, requestLandscapeFullscreen } from "@src/utils";
 import { TitleBar } from "@mine-monopoly/ui";
-import SafeModeActionPanel from "@src/components/SafeModeActionPanel.vue";
 import { getPlatformType, isPC } from "./utils/platform";
 import { useDeviceStatus } from "./store";
 import {
@@ -41,9 +37,15 @@ import {
 import { icon } from "@fortawesome/fontawesome-svg-core";
 import Update from "./components/common/update.vue";
 
+const StatusBar = defineAsyncComponent(() => import("@src/views/status_bar/status_bar.vue"));
+const Chat = defineAsyncComponent(() => import("@src/views/chat_log/chat_log.vue"));
+const DanmakuContainer = defineAsyncComponent(() => import("@src/views/danmaku/danmaku_container.vue"));
+const SafeModeActionPanel = defineAsyncComponent(() => import("@src/components/SafeModeActionPanel.vue"));
+
 const router = useRoute();
 const isInGame = computed(() => router.name === "game");
 const canChat = computed(() => router.name === "room" || router.name === "game");
+const showGamePanels = computed(() => canChat.value || router.name === "room-router");
 const version = __APP_VERSION__;
 const deviceStatusStore = useDeviceStatus();
 const isTitleBarShow = computed(() => isPC() && !deviceStatusStore.isFullScreen);
@@ -266,7 +268,7 @@ const backgroundSvgList: string[] = [
 					v-if="!isInGame"
 				/>
 				<Loading />
-				<StatusBar />
+				<StatusBar v-if="showGamePanels" />
 				<!-- <MusicPlayer v-if="isMusicPlayerVisiable" /> -->
 				<RouterView v-slot="{ Component, route }">
 					<Transition :css="false" mode="out-in" @enter="pageEnter" @leave="pageLeave" appear>
@@ -277,7 +279,7 @@ const backgroundSvgList: string[] = [
 		</div>
 	</div>
 	<Update v-if="!showLandscapeGate" />
-	<SafeModeActionPanel v-if="!showLandscapeGate" />
+	<SafeModeActionPanel v-if="!showLandscapeGate && showGamePanels" />
 </template>
 
 <style lang="scss" scoped>

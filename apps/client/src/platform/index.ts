@@ -5,6 +5,8 @@
  * 将 platformAPI / updateAPI 注入到 window 上。
  */
 import { getPlatformType } from "@src/utils/platform";
+import { createWebPlatform } from "./web";
+import { createWebUpdateAPI } from "./web/update";
 
 let initialized = false;
 
@@ -35,8 +37,6 @@ export async function initPlatform(): Promise<void> {
 		}
 
 		default: {
-			const { createWebPlatform } = await import("./web");
-			const { createWebUpdateAPI } = await import("./web/update");
 			window.platformAPI = createWebPlatform();
 			window.updateAPI = createWebUpdateAPI();
 			break;
@@ -45,7 +45,6 @@ export async function initPlatform(): Promise<void> {
 	} catch (err) {
 		console.error(`[Platform] 初始化失败 (${type}):`, err);
 		if (type !== "web") {
-			const { createWebPlatform } = await import("./web");
 			window.platformAPI = createWebPlatform();
 		}
 	}
