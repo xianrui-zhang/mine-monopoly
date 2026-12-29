@@ -6,7 +6,21 @@ import UiRenderer from "@src/components/utils/ui-renderer/ui-renderer.vue";
 
 const props = defineProps<{ property: PropertyInfo | null }>();
 
-const _property = ref<PropertyInfo | null>(props.property);
+const sourceProperty = ref<PropertyInfo | null>(props.property);
+// 优先读取实时 GameData 中的地皮，保证街区垄断 / 持有进度变化时卡片即时刷新
+const _property = computed<PropertyInfo | null>(() => {
+	const base = sourceProperty.value;
+	if (!base) return null;
+	return useGameData().getPropertyById(base.id) || base;
+});
+
+const district = computed(() => _property.value?.district || null);
+const districtHeldCount = computed(() => {
+	const d = district.value;
+	const ownerId = _property.value?.owner?.userId;
+	if (!d || !ownerId) return 0;
+	return useGameData().properties.filter((p) => p.district?.key === d.key && p.owner?.userId === ownerId).length;
+});
 
 // 转换地产自定义效果描述中的 \n
 const formattedCustomDescription = computed(() => {
@@ -14,10 +28,12 @@ const formattedCustomDescription = computed(() => {
 	return _property.value.custom.description.replace(/\\n/g, "\n");
 });
 
-// 当前过路费（根据等级）
+// 当前过路费（根据等级，含街区垄断 ×2）
 const currentToll = computed(() => {
-	if (!_property.value || _property.value.level == null) return null;
-	return _property.value.costList[_property.value.level];
+	const p = _property.value;
+	if (!p || p.level == null) return null;
+	const base = p.costList[p.level] ?? 0;
+	return p.district?.monopolyBonus ? base * 2 : base;
 });
 
 // 是否有拥有者
@@ -31,7 +47,7 @@ watch(
 );
 
 function updateProperty(newProperty: PropertyInfo | null) {
-	_property.value = newProperty;
+	sourceProperty.value = newProperty;
 }
 
 function getUiTemplateById(id: string) {
@@ -77,6 +93,8 @@ defineExpose({ updateProperty });
 						<span class="badge-divider">|</span>
 						<span class="badge-label">{{ currentToll }}</span>
 					</div>
+					<!-- 街区垄断徽章 -->
+					<div class="property-badge monopoly-badge" v-if="_property.district?.monopolyBonus">🏆 街区垄断 ×2</div>
 				</div>
 			</div>
 
@@ -114,6 +132,21 @@ defineExpose({ updateProperty });
 						>
 							<span class="toll-level">LV{{ index }}</span>
 							<span class="toll-amount">{{ cost }}</span>
+						</div>
+					</div>
+				</div>
+
+				<!-- 街区连锁 -->
+				<div class="property-section district-section" v-if="_property.district && !_property.custom">
+					<div class="section-title">街区连锁</div>
+					<div class="district-box" :class="{ 'is-monopoly': _property.district.monopolyBonus }">
+						<div class="district-header">
+							<span class="district-name">{{ _property.district.name }}</span>
+							<span class="district-count" v-if="_property.owner">{{ districtHeldCount }}/{{ _property.district.total }}</span>
+						</div>
+						<div class="district-tip">
+							<template v-if="_property.district.monopolyBonus">🏆 已垄断整条街，过路费 ×2</template>
+							<template v-else>集齐整条街 {{ _property.district.total }} 块地皮即可垄断，过路费 ×2</template>
 						</div>
 					</div>
 				</div>
@@ -240,6 +273,17 @@ defineExpose({ updateProperty });
 				font-size: 1.1rem;
 			}
 		}
+
+		// 街区垄断徽章
+		.monopoly-badge {
+			padding: 0.25rem 0.75rem;
+			background: linear-gradient(135deg, #f59e0b, #d97706);
+			color: #fff;
+			border-radius: 1rem;
+			font-size: 0.85rem;
+			font-weight: bold;
+			box-shadow: 0 0.125rem rgba(0, 0, 0, 0.15);
+		}
 	}
 
 	// 分隔线
@@ -264,6 +308,52 @@ defineExpose({ updateProperty });
 
 		.toll-title {
 			margin-top: 0.25rem;
+		}
+	}
+
+	// 街区连锁
+	.district-section {
+		.district-box {
+			border-radius: 0.5rem;
+			border: 0.0625rem dashed rgba(180, 83, 9, 0.4);
+			background: rgba(255, 251, 235, 0.8);
+			padding: 0.45rem 0.6rem;
+			display: flex;
+			flex-direction: column;
+			gap: 0.2rem;
+
+			&.is-monopoly {
+				border: 0.0625rem solid #f59e0b;
+				background: linear-gradient(135deg, #fef3c7, #fde68a);
+			}
+
+			.district-header {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 0.4rem;
+
+				.district-name {
+					font-size: 0.92rem;
+					font-weight: 700;
+					color: #92400e;
+				}
+
+				.district-count {
+					font-size: 0.82rem;
+					font-weight: 700;
+					color: #b45309;
+					background: rgba(255, 255, 255, 0.8);
+					border-radius: 999px;
+					padding: 0.05rem 0.45rem;
+				}
+			}
+
+			.district-tip {
+				font-size: 0.76rem;
+				color: #7c5a26;
+				line-height: 1.35;
+			}
 		}
 	}
 

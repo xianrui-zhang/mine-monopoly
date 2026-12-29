@@ -1568,7 +1568,7 @@ export class GameRenderer {
 				this.removePlayerEntity(playerId);
 			}
 		});
-		for (const key of ["level", "owner", "costList"]) {
+		for (const key of ["level", "owner", "costList", "district"]) {
 			useEventBus().on(`property-${key}`, async (propertyId: string) => {
 				this.updateBuilding(useGameData().getPropertyById(propertyId)!);
 			});
@@ -1975,10 +1975,12 @@ export class GameRenderer {
 				if (houseItem) {
 					const costList = newProperty.costList;
 					if (newProperty.owner) {
+						const monopolyBonus = Boolean(newProperty.district?.monopolyBonus);
+						const tollAmount = Math.round(
+							costList[newProperty.level] * useGameData().currentMultiplier * (monopolyBonus ? 2 : 1),
+						);
 						houseItem.textSprite.updateText(
-							`${newProperty.name}\n过路费: ${Math.round(
-								costList[newProperty.level] * useGameData().currentMultiplier,
-							)}￥`,
+							`${newProperty.name}${monopolyBonus ? " 🏆" : ""}\n过路费: ${tollAmount}￥`,
 							newProperty.owner.color,
 						);
 					} else {

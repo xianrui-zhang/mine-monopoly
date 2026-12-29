@@ -188,6 +188,25 @@ export interface PropertyInfo {
 
 	/** 自定义 UI */
 	customUI: string | undefined;
+
+	/** 所属商业街区与垄断状态（街区连锁玩法） */
+	district?: PropertyDistrictInfo;
+}
+
+/** 地皮所属街区信息 */
+export interface PropertyDistrictInfo {
+	/** 街区唯一标识 */
+	key: string;
+	/** 街区展示名，如「躺平地产街」 */
+	name: string;
+	/** 该街区地皮总数 */
+	total: number;
+	/** 垄断该街区的玩家 ID（整条街全部属于同一玩家时存在） */
+	monopolyOwnerId?: string;
+	/** 垄断该街区的玩家名称 */
+	monopolyOwnerName?: string;
+	/** 该地块是否正享受街区垄断加成（过路费 ×2） */
+	monopolyBonus?: boolean;
 }
 
 /**

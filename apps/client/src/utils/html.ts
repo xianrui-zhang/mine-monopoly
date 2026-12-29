@@ -36,6 +36,46 @@ export function generatePropertySchema(property: PropertyInfo): UISchema {
 		],
 	}));
 
+	// 街区连锁信息
+	const district = property.district;
+	const districtRow: UISchema[] = district
+		? [
+				{
+					id: "property-district",
+					type: "div",
+					style: {
+						display: "flex",
+						justifyContent: "space-between",
+						alignItems: "center",
+						fontSize: "1rem",
+						width: "70%",
+						marginBottom: "0.8rem",
+						padding: "0.3rem 0.5rem",
+						borderRadius: "0.5rem",
+						background: district.monopolyBonus ? "linear-gradient(135deg, #fef3c7, #fde68a)" : "rgba(255, 251, 235, 0.85)",
+						border: district.monopolyBonus ? "1px solid #f59e0b" : "1px dashed rgba(180, 83, 9, 0.4)",
+						color: "#92400e",
+					},
+					children: [
+						{
+							id: "district-label",
+							type: "text",
+							content: "街区连锁",
+							style: { flex: "1", textAlign: "center", fontSize: "0.85rem" },
+						},
+						{
+							id: "district-value",
+							type: "text",
+							content: district.monopolyBonus
+								? `${district.name} · 🏆垄断×2`
+								: `${district.name}（共${district.total}块）`,
+							style: { flex: "1.6", textAlign: "center", fontWeight: "bold", fontSize: "0.9rem" },
+						},
+					],
+				},
+			]
+		: [];
+
 	return {
 		id: "property-info",
 		type: "div",
@@ -174,6 +214,7 @@ export function generatePropertySchema(property: PropertyInfo): UISchema {
 					},
 				],
 			},
+			...districtRow,
 			...costList,
 		],
 	};

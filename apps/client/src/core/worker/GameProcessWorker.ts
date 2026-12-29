@@ -38,6 +38,8 @@ import {
 	OperateType,
 	PlayerOperationResult,
 	PlayerRoundContext,
+	PropertyDistrictInfo,
+	PropertyInfo,
 	ServerSocketMessage,
 	SocketMsgSource,
 	SocketMsgType,
@@ -69,6 +71,7 @@ import {
 import { allRuntimeEnums } from "./runtime-enums";
 import { ButtonController } from "./ButtonController";
 import { buildFortuneCardNotice, createDeityEffect, createFortuneItem, drawFortuneCard, getFortuneCardDef, getFortuneItemDef } from "./deity-cards";
+import { buildDistricts, type DistrictGroup, type DistrictMember } from "@src/core/district";
 
 import { Player, type MapMovementHistoryEntry } from "./class/Player";
 import { Property } from "./class/Property";
@@ -378,6 +381,7 @@ async function handleSetPropertyOwner(
 	const newOwner = newOwnerId ? gameProcess.players.get(newOwnerId) || undefined : undefined;
 
 	await property.setOwner(newOwner);
+	gameProcess.refreshDistrictMonopolyState();
 
 	// 广播游戏状态
 	gameProcess.gameDataBroadcast();
@@ -563,6 +567,15 @@ export class GameProcess implements IGameProcess {
 	private static readonly QUIZ_TIMEOUT_MS = 45000;
 	/** 随机事件卡等待玩家确认的超时（毫秒），超时后自动继续，避免流程卡住 */
 	private static readonly FORTUNE_CARD_ACK_TIMEOUT_MS = 20000;
+
+	/** 街区连锁：propertyId -> 所属街区成员信息 */
+	private propertyDistricts: Map<string, DistrictMember> = new Map();
+	/** 街区连锁：街区分组列表 */
+	private districtGroups: DistrictGroup[] = [];
+	/** 街区连锁：街区 key -> 当前垄断该街区的玩家 ID（整条街同一 owner 时存在） */
+	private districtMonopolyOwners: Map<string, string | null> = new Map();
+	/** 街区信息是否已初始化 */
+	private districtsInitialized = false;
 
 	public mapData: GameMap;
 	public gameSetting: GameSetting;
@@ -1570,6 +1583,9 @@ export class GameProcess implements IGameProcess {
 				effectCode: compileTsToJs(chanceCard.effectCode, this.fullTypes),
 			});
 		});
+
+		// 初始化街区连锁分组（依据地皮命名 / exportData.district）
+		this.initPropertyDistricts();
 	}
 
 	private async initPlayers(savedRoleIds?: Map<string, string>) {
@@ -1982,7 +1998,7 @@ export class GameProcess implements IGameProcess {
 							//已有房产, 升级房屋
 							const playerRes = await this.showConfirmDialog(arrivedPlayer.id, {
 								title: `升级 ${property.name}`,
-								content: generatePropertySchema(property.getPropertyInfo()),
+								content: generatePropertySchema(this.getPropertyInfoWithDistrict(property)),
 								cancelText: `不要`,
 								confirmText: `升！`,
 							});
@@ -1996,15 +2012,19 @@ export class GameProcess implements IGameProcess {
 						const ownerPlayer = this.getPlayerById(owner.id);
 						if (!ownerPlayer) return payload;
 						if (owner !== undefined && toll !== undefined) {
-							const res = await arrivedPlayer.cost(toll, MoneyTag.PROPOERTY, owner);
+							const district = this.getPropertyDistrictInfo(property);
+							const monopolyBonus = Boolean(district?.monopolyBonus);
+							const effectiveToll = monopolyBonus ? Math.round(toll * 2) : toll;
+							const monopolyNote = monopolyBonus ? `（${district?.name}街区垄断 ×2）` : "";
+							const res = await arrivedPlayer.cost(effectiveToll, MoneyTag.PROPOERTY, owner);
 							this.messageNotify([arrivedPlayer.id], {
 								type: "error",
-								content: `你到达了${owner.name}的地皮: ${property.name}，支付了${res.actualCost}￥过路费`,
+								content: `你到达了${owner.name}的地皮: ${property.name}，支付了${res.actualCost}￥过路费${monopolyNote}`,
 							});
 							await owner.gain(res.actualCost, MoneyTag.PROPOERTY, arrivedPlayer);
 							this.messageNotify([ownerPlayer.id], {
 								type: "success",
-								content: `${arrivedPlayer.name}到达了你的地皮: ${property.name}，支付了${res.actualCost}￥过路费`,
+								content: `${arrivedPlayer.name}到达了你的地皮: ${property.name}，支付了${res.actualCost}￥过路费${monopolyNote}`,
 							});
 							this.messageNotify(
 								Array.from(this.players.values())
@@ -2012,7 +2032,7 @@ export class GameProcess implements IGameProcess {
 									.map((p) => p.id),
 								{
 									type: "info",
-									content: `${arrivedPlayer.name}到达了${owner.name}的地皮: ${property.name}，支付了${res.actualCost}￥过路费`,
+									content: `${arrivedPlayer.name}到达了${owner.name}的地皮: ${property.name}，支付了${res.actualCost}￥过路费${monopolyNote}`,
 								},
 							);
 
@@ -2020,7 +2040,7 @@ export class GameProcess implements IGameProcess {
 								`${this.createGameLinkItem(GameLinkItem.Player, arrivedPlayer.id)} 到达了 ${this.createGameLinkItem(
 									GameLinkItem.Player,
 									owner.id,
-								)} 的地皮: ${this.createGameLinkItem(GameLinkItem.Property, property.id)}，支付了 ${res.actualCost}￥ 过路费`,
+								)} 的地皮: ${this.createGameLinkItem(GameLinkItem.Property, property.id)}，支付了 ${res.actualCost}￥ 过路费${monopolyNote}`,
 							);
 						}
 
@@ -2034,7 +2054,7 @@ export class GameProcess implements IGameProcess {
 					this.setCurrentEventName(`等待${arrivedPlayer.name} 购买地皮`);
 					const playerRes = await this.showConfirmDialog(arrivedPlayer.id, {
 						title: `购买 ${property.name}`,
-						content: generatePropertySchema(property.getPropertyInfo()),
+						content: generatePropertySchema(this.getPropertyInfoWithDistrict(property)),
 						cancelText: `不要`,
 						confirmText: `买！`,
 					});
@@ -2079,6 +2099,7 @@ export class GameProcess implements IGameProcess {
 			await property.setOwner(undefined);
 			await property.setLevel(0);
 		}
+		this.refreshDistrictMonopolyState();
 		player.chanceCards = [];
 		player.isStop = 0;
 		player.stop = 0;
@@ -2202,6 +2223,7 @@ export class GameProcess implements IGameProcess {
 		};
 		if (player.money >= property.sellCost) {
 			await property.setOwner(player);
+			this.refreshDistrictMonopolyState();
 			this.gameDataBroadcast();
 			this.msgNotifyBroadcast("info", `${player.name} 买下了地皮 ${property.name}`);
 			this.gameLogBroadcast(
@@ -2211,6 +2233,17 @@ export class GameProcess implements IGameProcess {
 				)}`,
 			);
 			await player.cost(property.sellCost, MoneyTag.SYSTEM);
+			const district = this.getPropertyDistrictInfo(property);
+			if (district) {
+				const held = this.getDistrictHeldCount(district.key, player.id);
+				this.messageNotify([player.id], {
+					type: held >= district.total ? "success" : "info",
+					content:
+						held >= district.total
+							? `🏆 已集齐「${district.name}」全部 ${district.total} 块地皮，该街区过路费翻倍！`
+							: `「${district.name}」街区进度：${held}/${district.total}，集齐整条街过路费翻倍`,
+				});
+			}
 		} else {
 			msgToSend.msg = { type: "error", content: "不够钱啊穷鬼" };
 			sendToUsers([player.id], msgToSend);
@@ -4702,6 +4735,105 @@ export class GameProcess implements IGameProcess {
 		sendToUsers(playerIdList, { type: SocketMsgType.MsgNotify, source: SocketMsgSource.Server, data: undefined, msg });
 	}
 
+	/** 初始化街区连锁分组（依据地皮命名 / exportData.district，按当前 owner 记录垄断基线） */
+	private initPropertyDistricts(): void {
+		const sources = (this.mapData.mapItems || [])
+			.filter((item) => item.property)
+			.map((item) => {
+				const property = item.property!;
+				return {
+					id: property.id,
+					name: property.name,
+					sellCost: property.sellCost,
+					costList: property.costList || [],
+					exportData: (property as any).exportData,
+				};
+			});
+		const result = buildDistricts(sources);
+		this.propertyDistricts = result.membership;
+		this.districtGroups = result.districts;
+		this.districtMonopolyOwners = new Map();
+		for (const group of this.districtGroups) {
+			this.districtMonopolyOwners.set(group.key, this.computeDistrictOwner(group.propertyIds));
+		}
+		this.districtsInitialized = true;
+	}
+
+	private ensureDistricts(): void {
+		if (!this.districtsInitialized) this.initPropertyDistricts();
+	}
+
+	/** 计算某街区的垄断者：整条街全部属于同一玩家时返回该玩家 ID，否则返回 null */
+	private computeDistrictOwner(propertyIds: string[]): string | null {
+		let ownerId: string | null = null;
+		for (const propertyId of propertyIds) {
+			const owner = this.properties.get(propertyId)?.owner;
+			if (!owner?.id) return null;
+			if (ownerId === null) ownerId = owner.id;
+			else if (ownerId !== owner.id) return null;
+		}
+		return ownerId;
+	}
+
+	/** 重新计算街区垄断状态，并广播形成 / 失去垄断 */
+	public refreshDistrictMonopolyState(announce = true): void {
+		this.ensureDistricts();
+		for (const group of this.districtGroups) {
+			const previous = this.districtMonopolyOwners.get(group.key) ?? null;
+			const next = this.computeDistrictOwner(group.propertyIds);
+			if (previous === next) continue;
+			this.districtMonopolyOwners.set(group.key, next);
+			if (!announce) continue;
+			if (next) {
+				const player = this.players.get(next);
+				const name = player?.name || "玩家";
+				this.msgNotifyBroadcast("success", `🏆 ${name} 垄断了「${group.name}」！该街区地皮过路费翻倍！`);
+				this.gameLogBroadcast(
+					`🏆 ${this.createGameLinkItem(GameLinkItem.Player, next)} 垄断了「${group.name}」，该街区地皮过路费翻倍！`,
+				);
+			} else if (previous) {
+				const player = this.players.get(previous);
+				const name = player?.name || "玩家";
+				this.msgNotifyBroadcast("warning", `${name} 失去了「${group.name}」的街区垄断`);
+				this.gameLogBroadcast(`${name} 失去了「${group.name}」的街区垄断`);
+			}
+		}
+	}
+
+	/** 获取地皮所属街区与垄断状态 */
+	private getPropertyDistrictInfo(property: IProperty): PropertyDistrictInfo | undefined {
+		this.ensureDistricts();
+		const member = this.propertyDistricts.get(property.id);
+		if (!member) return undefined;
+		const monopolyOwnerId = this.districtMonopolyOwners.get(member.key) ?? null;
+		return {
+			key: member.key,
+			name: member.name,
+			total: member.total,
+			monopolyOwnerId: monopolyOwnerId ?? undefined,
+			monopolyOwnerName: monopolyOwnerId ? this.players.get(monopolyOwnerId)?.name : undefined,
+			monopolyBonus: Boolean(monopolyOwnerId && property.owner?.id === monopolyOwnerId),
+		};
+	}
+
+	/** 获取带街区信息的地皮信息，供客户端展示 */
+	private getPropertyInfoWithDistrict(property: IProperty) {
+		const info = property.getPropertyInfo() as PropertyInfo & Record<string, any>;
+		const district = this.getPropertyDistrictInfo(property);
+		if (district) info.district = district;
+		return info;
+	}
+
+	/** 统计某玩家在某街区已持有的地皮数量 */
+	private getDistrictHeldCount(districtKey: string, playerId: string): number {
+		let count = 0;
+		for (const [propertyId, member] of this.propertyDistricts) {
+			if (member.key !== districtKey) continue;
+			if (this.properties.get(propertyId)?.owner?.id === playerId) count++;
+		}
+		return count;
+	}
+
 	public getGameData() {
 		const gameInfo: GameData = {
 			exportData: this.exportData || {},
@@ -4714,7 +4846,7 @@ export class GameProcess implements IGameProcess {
 				currentMoveDirection: this.currentMapMoveDirection,
 				pendingChoice: this.pendingMapPathChoice,
 			},
-			properties: Array.from(this.properties.values()).map((property) => property.getPropertyInfo()),
+			properties: Array.from(this.properties.values()).map((property) => this.getPropertyInfoWithDistrict(property)),
 			isGameOver: this.isGameOver,
 			rankedPlayerIds: this.rankedPlayerIds,
 		};
@@ -4994,6 +5126,9 @@ export class GameProcess implements IGameProcess {
 			this.currentMapMoveDirection = undefined;
 			this.pendingMapPathChoice = undefined;
 		}
+
+		// 恢复街区垄断基线（静默，不播报读档前已形成的垄断）
+		this.initPropertyDistricts();
 
 		// 广播最新状态
 		this.gameDataBroadcast();
