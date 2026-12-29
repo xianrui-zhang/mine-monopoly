@@ -11,6 +11,7 @@ import {
 	type MyBankConfig,
 } from "@src/utils/edu/mybank";
 import type { EduSubject, EduVolume } from "edu-bank";
+import { addWrongQuestion } from "@src/utils/edu/wrong-book";
 
 export interface EduQuizActive {
 	playerId: string;
@@ -20,6 +21,8 @@ export interface EduQuizActive {
 	startedAt: number;
 	/** 本题答题限时（秒），默认 45 秒 */
 	timeoutSeconds: number;
+	/** 第几次尝试：1 = 第一题，2 = 答错后「再答一题」翻盘题 */
+	attempt: number;
 	resolved: boolean;
 	selectedIndex: number | null;
 	correct: boolean | null;
@@ -48,6 +51,10 @@ export const useEduQuiz = defineStore("edu-quiz", {
 		},
 	},
 	actions: {
+		/** 开始新对局时重置本局学习统计（错题本保留，不受影响） */
+		resetStats() {
+			this.stats = { asked: 0, correct: 0 };
+		},
 		setSubject(subject: EduSubject) {
 			this.subject = normalizeMyBankConfig({ ...this.config, subject }).subject;
 			saveMyBankConfig(this.config);
@@ -77,7 +84,7 @@ export const useEduQuiz = defineStore("edu-quiz", {
 			}
 			return fallback as EduQuizQuestion;
 		},
-		openRequest(request: { playerId: string; timeoutId: string; timeoutSeconds?: number }) {
+		openRequest(request: { playerId: string; timeoutId: string; timeoutSeconds?: number; attempt?: number }) {
 			if (this.active && this.active.timeoutId === request.timeoutId) return;
 			let question: EduQuizQuestion | null = null;
 			let error: string | null = null;
@@ -93,6 +100,7 @@ export const useEduQuiz = defineStore("edu-quiz", {
 				error,
 				startedAt: Date.now(),
 				timeoutSeconds: request.timeoutSeconds && request.timeoutSeconds > 0 ? request.timeoutSeconds : EDU_QUIZ_TIMEOUT_SECONDS,
+				attempt: request.attempt && request.attempt > 0 ? request.attempt : 1,
 				resolved: false,
 				selectedIndex: null,
 				correct: null,
@@ -111,6 +119,7 @@ export const useEduQuiz = defineStore("edu-quiz", {
 			this.stats.asked += 1;
 			if (correct) this.stats.correct += 1;
 			recordQuizAnswer(question, correct, (Date.now() - active.startedAt) / 1000);
+			if (!correct) addWrongQuestion(question, selectedIndex);
 			return { correct, question };
 		},
 		/** 题库异常时的兜底：直接视为答题失败 */

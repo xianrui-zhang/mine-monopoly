@@ -15,7 +15,7 @@ import { getDisplayValueByFormSchema } from "@src/utils";
 import { useMonopolyClient, type MonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
 import { useMapData } from "@src/store/game";
 import { SaveManager, type SaveRecord } from "@src/core/save";
-import type { FormSchema, GameMapInDb, GameSetting, UserInRoomInfo } from "@mine-monopoly/types";
+import type { FormSchema, GameMapInDb, GameSetting, RoleInRoom, UserInRoomInfo } from "@mine-monopoly/types";
 import { computed, onMounted, ref, watch } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import RolePreviewer from "../shared/role-previewer.vue";
@@ -67,6 +67,19 @@ const tempMapSelectedId = ref<string[]>([]);
 const roleSelectorVisible = ref(false);
 const tempRoleSelectedId = ref<string[]>([]);
 const roleTargetUserId = ref("");
+/** 角色详情弹窗（点角色卡右上角「？」查看完整技能） */
+const roleDetailVisible = ref(false);
+const roleDetailRole = ref<RoleInRoom | null>(null);
+const roleDetailDescription = computed(() => {
+	const role = roleDetailRole.value;
+	if (!role) return "";
+	return role.description.replace(/\\n/g, "\n");
+});
+
+function handleRoleDetail(role: RoleInRoom) {
+	roleDetailRole.value = role;
+	roleDetailVisible.value = true;
+}
 const gameSettingFormVisible = ref(false);
 const mapMoreVisible = ref(false);
 /** 面向小朋友的本局目标说明 */
@@ -439,24 +452,44 @@ function handleGameStart() {
 				/>
 			</template>
 		</FpDialog>
-		<FpDialog @submit="handleChangeRole" v-model:visible="roleSelectorVisible">
-			<template #title>选择角色</template>
+		<FpDialog @submit="handleChangeRole" v-model:visible="roleSelectorVisible" :style="{ width: '54rem', maxWidth: '96vw' }">
+			<template #title>选择角色 · 点卡片选中，点「？」看完整技能</template>
 			<template #default>
-				<ItemSelector
-					:column="3"
-					:multiple="false"
-					:item-list="rolePickerList"
-					key-name="id"
-					v-model:selected-key="tempRoleSelectedId"
-				>
-					<template #item="role">
-						<div class="role-option" :class="{ 'is-occupied': role.disabled }">
-							<RolePreviewer :role="role" />
-							<div v-if="role.occupantName" class="role-occupied-tag">已被 {{ role.occupantName }} 选择</div>
-						</div>
-					</template>
-				</ItemSelector>
+				<div class="role-picker-wrap">
+					<div class="role-picker-scroll">
+						<ItemSelector
+							:column="3"
+							:multiple="false"
+							:item-list="rolePickerList"
+							key-name="id"
+							v-model:selected-key="tempRoleSelectedId"
+						>
+							<template #item="role">
+								<div class="role-option" :class="{ 'is-occupied': role.disabled }">
+									<RolePreviewer :role="role" @show-detail="handleRoleDetail" />
+									<div v-if="role.occupantName" class="role-occupied-tag">已被 {{ role.occupantName }} 选择</div>
+								</div>
+							</template>
+						</ItemSelector>
+					</div>
+					<div class="role-picker-hint">👆 上下滑动查看更多角色，点卡片右上角「？」看完整技能与起点奖励</div>
+				</div>
 			</template>
+		</FpDialog>
+		<FpDialog
+			v-model:visible="roleDetailVisible"
+			title="角色技能"
+			confirm-text="知道啦"
+			:style="{ width: '34rem', maxWidth: '92vw' }"
+			@submit="roleDetailVisible = false"
+		>
+			<div v-if="roleDetailRole" class="role-detail">
+				<img class="role-detail-img" :src="roleDetailRole.imageUrl" />
+				<div class="role-detail-info">
+					<div class="role-detail-name" :style="{ backgroundColor: roleDetailRole.color }">{{ roleDetailRole.name }}</div>
+					<div class="role-detail-desc">{{ roleDetailDescription }}</div>
+				</div>
+			</div>
 		</FpDialog>
 		<FpDialog @submit="handleChangeMap" v-model:visible="mapSelectorVisible">
 			<template #title>选择地图 (点击想玩的地图然后确认)</template>
@@ -543,5 +576,97 @@ function handleGameStart() {
 		z-index: 110;
 		box-shadow: 0 0.2rem 0.5rem rgba(0, 0, 0, 0.3);
 	}
+}
+
+.role-picker-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+}
+
+.role-picker-scroll {
+	max-height: 58vh;
+	overflow-y: auto;
+	padding: 0.15rem 0.4rem 0.4rem;
+	box-sizing: border-box;
+
+	:deep(.role-preview) {
+		width: 15.2rem;
+		height: 19.4rem;
+	}
+
+	:deep(.item-selector) {
+		gap: 0.9rem;
+		padding: 0.4rem;
+	}
+
+	:deep(.items) {
+		padding: 0.35rem;
+	}
+
+	:deep(.role-summary) {
+		margin: 0.3rem 0.4rem;
+		padding: 0.35rem 0.42rem;
+		gap: 0.18rem;
+	}
+
+	:deep(.summary-line) {
+		font-size: 0.76rem !important;
+	}
+
+	:deep(.role-detail-btn) {
+		width: 1.95rem;
+		height: 1.95rem;
+		font-size: 0.95rem;
+	}
+}
+
+.role-picker-hint {
+	text-align: center;
+	font-size: 0.86rem;
+	font-weight: 600;
+	color: #8a6a3a;
+}
+
+.role-detail {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.9rem;
+	padding: 0.2rem 0.1rem;
+}
+
+.role-detail-img {
+	flex: 0 0 auto;
+	width: 8.5rem;
+	height: 10rem;
+	object-fit: contain;
+	background: #f3f4f6;
+	border-radius: 0.8rem;
+	padding: 0.4rem;
+	box-sizing: border-box;
+}
+
+.role-detail-info {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.role-detail-name {
+	width: max-content;
+	padding: 0.4rem 0.9rem;
+	border-radius: 0.55rem;
+	color: #fff;
+	font-weight: 800;
+	font-size: 1.15rem;
+}
+
+.role-detail-desc {
+	font-size: 1.02rem;
+	line-height: 1.65;
+	color: #374151;
+	white-space: pre-wrap;
 }
 </style>

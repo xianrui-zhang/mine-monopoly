@@ -31,6 +31,7 @@ import router from "@src/router";
 import useEventBus from "@src/utils/event-bus";
 import { createVNode } from "vue";
 import PropertyInfoVue from "@src/components/common/property-card.vue";
+import PropertyPurchaseContent from "@src/components/common/property-purchase-content.vue";
 import { useGameData, useMapData, useResourceStore } from "@src/store/game";
 import { getCurrentClientPlayerId, useLocalParty } from "@src/store/local-party";
 import { useEduQuiz } from "@src/store/edu-quiz";
@@ -762,7 +763,15 @@ const handleGameResume: ServerMessageHandler<SocketMsgType.ResumeGame> = () => {
 
 const handleConfirmDialog: ServerMessageHandler<SocketMsgType.ConfirmDialog> = (msg, client) => {
 	const data = msg.data;
-	FPMessageBox({ ...data.option, timeoutId: data.timeoutId })
+	const option: any = { ...data.option, timeoutId: data.timeoutId };
+	// 买地 / 升级弹窗：用纯 props 的儿童化预览组件替换原始 UI Schema（没有 Pinia 上下文也能渲染）
+	if (data.option.propertyAction) {
+		option.content = createVNode(PropertyPurchaseContent, {
+			property: data.option.propertyAction.property,
+			mode: data.option.propertyAction.mode,
+		});
+	}
+	FPMessageBox(option)
 		.then(() => {
 			client.sendMsg({
 				type: SocketMsgType.Operation,
@@ -792,6 +801,7 @@ const handleQuizRequest: ServerMessageHandler<SocketMsgType.QuizRequest> = (msg)
 		playerId: data.playerId,
 		timeoutId: data.timeoutId || "",
 		timeoutSeconds: data.timeoutSeconds,
+		attempt: data.attempt,
 	});
 };
 

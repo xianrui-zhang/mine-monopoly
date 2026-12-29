@@ -779,6 +779,8 @@ export interface SocketMessageDataType {
 			timeoutId?: string;
 			/** 答题限时（秒），用于弹窗倒计时展示 */
 			timeoutSeconds?: number;
+			/** 第几次尝试：1 = 第一题，2 = 答错后「再答一题」翻盘题 */
+			attempt?: number;
 		};
 	};
 
@@ -1174,6 +1176,8 @@ export interface PlayerOperationResult {
 		timeoutId?: string;
 		/** 是否答对 */
 		correct: boolean;
+		/** 答错后是否请求「再答一题」翻盘（每回合限一次） */
+		retry?: boolean;
 	};
 
 	/** 随机事件卡确认（玩家看清卡片后点击继续） */

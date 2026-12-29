@@ -25,8 +25,11 @@
 	import GameButtonsPanel from "./components/game-buttons-panel.vue";
 import LocalPartyTurnHandoff from "./components/local-party-turn-handoff.vue";
 import EduQuizModal from "./components/edu-quiz-modal.vue";
+import { useEduQuiz } from "@src/store/edu-quiz";
 import FortuneCardOverlay from "./components/fortune-card-overlay.vue";
 import FortuneItemBar from "./components/fortune-item-bar.vue";
+import GoalProgress from "./components/goal-progress.vue";
+import KidsStartGuide from "./components/kids-start-guide.vue";
 	import { useGameData, useMapData } from "@src/store/game";
 	import { useLocalParty, getCurrentClientPlayerId } from "@src/store/local-party";
 	import { CustomUI, GameMap, UISchema, MapEventChangedData } from "@mine-monopoly/types";
@@ -140,6 +143,9 @@ import FortuneItemBar from "./components/fortune-item-bar.vue";
 			const mapData = JSON.parse(JSON.stringify(mapDataStore.$state)) as GameMap;
 			gameRenderer = new GameRenderer(canvas, container, mapData);
 			await gameRenderer.init();
+
+			// 新对局开始：重置本局学习统计（错题本保留）
+			useEduQuiz().resetStats();
 
 				// 注册金钱粒子系统
 			// 恢复心跳检测
@@ -291,6 +297,7 @@ import FortuneItemBar from "./components/fortune-item-bar.vue";
 
 				<ChanceCardContainer />
 				<FortuneItemBar />
+				<GoalProgress />
 
 				<!-- 游戏按钮面板：包含骰子按钮和动态按钮 -->
 				<GameButtonsPanel
@@ -317,6 +324,9 @@ import FortuneItemBar from "./components/fortune-item-bar.vue";
 
 			<!-- 大富翁4 风格随机事件卡演出 -->
 			<FortuneCardOverlay />
+
+			<!-- 首次进入游戏的新手引导（3 步看懂怎么玩） -->
+			<KidsStartGuide />
 
 			<!-- 金钱粒子系统：放在 ui-container 外部，避免 pointer-events 冲突 -->
 

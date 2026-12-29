@@ -1,4 +1,5 @@
 import { TargetSelectType } from "../../../../types/enums/game/game";
+import type { PropertyInfo } from "./infos";
 
 /**
  * 对话框基础选项接口
@@ -39,6 +40,14 @@ interface DialogOption {
 
 	/** 超时结果说明，如「超时会自动选择『不要』」 */
 	timeoutHint?: string;
+
+	/** 买地/升级确认弹窗的专属展示数据：客户端据此渲染程序化房屋预览与儿童化说明 */
+	propertyAction?: {
+		/** 买地还是升级 */
+		mode: "buy" | "upgrade";
+		/** 地皮快照 */
+		property: PropertyInfo;
+	};
 }
 
 /**

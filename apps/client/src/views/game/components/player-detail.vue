@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import { __PROTOCOL__ } from "@src/../global.config";
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import BuffItem from "./buff-item.vue";
 import { PlayerInfo } from "@mine-monopoly/types";
 import { useRoomInfo } from "@src/store";
@@ -25,6 +25,9 @@ const avatarSrc = computed(() => {
 const chanceCardVisible = computed(() => {
 	return useRoomInfo().gameSetting.chanceCardVisible;
 });
+
+/** 状态效果说明开关（点「？」展开/收起） */
+const buffHelpVisible = ref(false);
 </script>
 
 <template>
@@ -58,8 +61,22 @@ const chanceCardVisible = computed(() => {
 				<div class="label">
 					<FontAwesomeIcon icon="book-tanakh" />
 					BUFF (持续状态效果)
+					<button
+						type="button"
+						class="buff-help-btn"
+						title="状态效果说明"
+						@click="buffHelpVisible = !buffHelpVisible"
+					>
+						？
+					</button>
 				</div>
 				<div class="buff-list">
+					<div v-if="buffHelpVisible" class="buff-help-tip">
+						💡 状态效果会显示在玩家头顶，回合结束自动倒计时：
+						<br />💰 财神＝收钱翻倍且免过路费　🏯 土地神＝免过路费
+						<br />👼 天使＝付钱减半　⛈️ 乌云 / 🌧️ 衰神＝支出变多或收钱变少
+						<br />💣 定时炸弹＝几回合后爆炸损失金币
+					</div>
 					<BuffItem :buff="buff" v-for="buff in player.buff" :key="buff.id" />
 				</div>
 			</div>
@@ -215,5 +232,33 @@ const chanceCardVisible = computed(() => {
 	border-radius: 0.5rem;
 	color: #ffffff;
 	box-shadow: var(--fp-shadow-depth);
+}
+
+.buff-help-btn {
+	margin-left: 0.35rem;
+	width: 1.5rem;
+	height: 1.5rem;
+	border-radius: 50%;
+	border: 0.08rem solid rgba(255, 255, 255, 0.8);
+	background: #ffffff;
+	color: #b45309;
+	font-size: 0.85rem;
+	font-weight: 900;
+	line-height: 1;
+	cursor: pointer;
+	vertical-align: middle;
+}
+
+.buff-help-tip {
+	width: 100%;
+	font-size: 0.86rem;
+	line-height: 1.55;
+	text-align: left;
+	color: #075985;
+	background: rgba(224, 242, 254, 0.9);
+	border: 0.08rem dashed rgba(2, 132, 199, 0.45);
+	border-radius: 0.5rem;
+	padding: 0.4rem 0.55rem;
+	box-sizing: border-box;
 }
 </style>

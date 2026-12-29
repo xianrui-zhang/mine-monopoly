@@ -100,6 +100,9 @@ export interface PlayerInfo {
 
 	/** 身上的定时炸弹（若有） */
 	bomb?: PlayerBombInfo | null;
+
+	/** 连续答对题数（连对 3 题触发学霸时间奖励） */
+	quizStreak?: number;
 }
 
 /** 附身状态信息 */

@@ -39,12 +39,27 @@ const remainingSeconds = computed(() => {
 
 /** 答错后的醒目结果弹窗：先在题面短暂展示正确选项，再切换为大号提示，需玩家点击确认 */
 const wrongDialogVisible = ref(false);
+/** 已点击「再答一题」，等待 Worker 下发下一题 */
+const retrying = ref(false);
+/** 答错弹窗展示：玩家当时选择的错误选项文本 */
+const selectedOptionText = computed(() => {
+	const current = active.value;
+	if (!current?.question || current.selectedIndex === null || current.selectedIndex === undefined) return "";
+	return current.question.options[current.selectedIndex] || "";
+});
+/** 当前答题玩家的连对次数 */
+const currentStreak = computed(() => {
+	const playerId = active.value?.playerId;
+	if (!playerId) return 0;
+	return gameDataStore.players.find((player) => player.id === playerId)?.quizStreak || 0;
+});
 
 // 新的答题请求或弹窗关闭时复位错误弹窗状态
 watch(
 	() => quizStore.active?.timeoutId ?? null,
 	() => {
 		wrongDialogVisible.value = false;
+		retrying.value = false;
 	},
 );
 
@@ -103,13 +118,27 @@ function handleSelect(index: number) {
 	}, 1200);
 }
 
-/** 答错弹窗点「我知道啦」：此时才向 Worker 提交失败，本回合跳过并轮到下一位 */
+/** 答错弹窗点「我知道啦，跳过」：此时才向 Worker 提交失败，本回合跳过并轮到下一位 */
 function handleConfirmWrong() {
 	const current = quizStore.active;
 	if (!current || current.correct !== false) return;
 	clearCloseTimer();
 	submitAnswer(false);
 	quizStore.close();
+}
+
+/** 答错弹窗点「再答一题翻盘」：请求 Worker 出第二题，答对即可继续掷骰子（每回合限一次） */
+function handleRetry() {
+	const current = quizStore.active;
+	if (!current || current.correct !== false || retrying.value) return;
+	clearCloseTimer();
+	retrying.value = true;
+	try {
+		useMonopolyClient().answerQuiz(false, current.timeoutId, true);
+	} catch (error) {
+		retrying.value = false;
+		console.warn("[EduQuiz] 请求再答一题失败", error);
+	}
 }
 
 function handleSkip() {
@@ -174,21 +203,34 @@ onBeforeUnmount(() => {
 				aria-modal="true"
 				aria-label="回答错误，本回合不能掷骰子"
 			>
-				<div class="edu-wrong-emoji" aria-hidden="true">❌</div>
-				<div class="edu-wrong-title">回答错误！</div>
+				<div class="edu-wrong-emoji" aria-hidden="true">🤔</div>
+				<div class="edu-wrong-title">差一点点！</div>
 				<div v-if="playerName" class="edu-wrong-who">{{ playerName }} 答错了</div>
-				<div class="edu-wrong-main">本回合不能掷骰子了</div>
-				<div class="edu-wrong-sub">答对才能掷骰子，轮到下一位玩家啦～</div>
-				<div v-if="question" class="edu-wrong-answer">
-					<span class="edu-wrong-answer-label">正确答案</span>
-					<span class="edu-wrong-answer-text">{{ question.answer }}</span>
-					<div v-if="question.tip" class="edu-wrong-tip">{{ question.tip }}</div>
+				<div class="edu-wrong-main">看看解析，下次一定会～</div>
+				<div v-if="question" class="edu-wrong-review">
+					<div class="edu-wrong-question">{{ question.text }}</div>
+					<div class="edu-wrong-row">
+						<span class="edu-wrong-row-label">你选了</span>
+						<span class="edu-wrong-mine">{{ selectedOptionText || "（未作答）" }}</span>
+					</div>
+					<div class="edu-wrong-row">
+						<span class="edu-wrong-row-label">正确答案</span>
+						<span class="edu-wrong-answer-text">{{ question.answer }}</span>
+					</div>
+					<div v-if="question.kp" class="edu-wrong-kp">📌 知识点：{{ question.kp }}</div>
+					<div v-if="question.tip" class="edu-wrong-tip">💡 {{ question.tip }}</div>
 				</div>
-				<button type="button" class="edu-wrong-confirm" @click="handleConfirmWrong">我知道啦</button>
+				<div class="edu-wrong-actions">
+					<button type="button" class="edu-wrong-retry" :disabled="retrying" @click="handleRetry">
+						{{ retrying ? "正在准备下一题…" : "🔄 再答一题翻盘！" }}
+					</button>
+					<button type="button" class="edu-wrong-confirm" @click="handleConfirmWrong">知道啦，跳过</button>
+				</div>
+				<div class="edu-wrong-hint">再答一题答对，就能继续掷骰子（本回合限一次）</div>
 			</div>
 			<div v-else class="edu-quiz-card">
 				<div class="edu-quiz-head">
-					<span class="edu-quiz-badge">📚 学习小问答 · 答对才能掷骰子</span>
+					<span class="edu-quiz-badge">{{ active.attempt === 2 ? "🔄 翻盘题 · 答对就能继续掷骰子" : "📚 学习小问答 · 答对才能掷骰子" }}</span>
 					<span class="edu-quiz-scope">{{ scopeLabel }}</span>
 				</div>
 
@@ -204,8 +246,17 @@ onBeforeUnmount(() => {
 					<span class="edu-quiz-countdown-tip">超时按答错处理</span>
 				</div>
 
+				<div v-if="active.attempt === 2" class="edu-quiz-reward is-retry">
+					<span>🔄 再答一题答对，就能继续掷骰子（翻盘题不发金币奖励哦）</span>
+				</div>
+				<div v-else class="edu-quiz-reward">
+					<span>🎁 答对 +100 元</span>
+					<span>🌟 连对 3 题再奖 500 元</span>
+					<span v-if="currentStreak > 0" class="edu-quiz-reward-streak">🔥 已连对 {{ currentStreak }} 题</span>
+				</div>
+
 				<template v-if="question">
-					<div class="edu-quiz-rule">答对才能掷骰子，答错或超时本回合直接跳过</div>
+					<div class="edu-quiz-rule">{{ active.attempt === 2 ? "翻盘题：答对就能继续掷骰子，答错或超时本回合跳过" : "答对才能掷骰子，答错或超时本回合直接跳过" }}</div>
 					<div v-if="question.passage" class="edu-quiz-passage">{{ question.passage }}</div>
 					<div v-if="question.sub" class="edu-quiz-sub">{{ question.sub }}</div>
 					<div class="edu-quiz-text">{{ question.text }}</div>
@@ -225,13 +276,12 @@ onBeforeUnmount(() => {
 					</div>
 					<div v-if="active.resolved" class="edu-quiz-feedback" :class="active.correct ? 'is-ok' : 'is-bad'">
 						<template v-if="active.correct">
-							✅ 回答正确！现在可以掷骰子了
+							{{ active.attempt === 2 ? "🔄 翻盘成功！现在可以掷骰子了" : "✅ 回答正确！+100 元答题奖励已到账，可以掷骰子了" }}
 							<button type="button" class="edu-feedback-btn" @click="handleClickedCorrect">去掷骰子</button>
 							<div class="edu-quiz-ok-tip">也可以先点左下角的道具卡，再掷骰子哦</div>
 						</template>
 						<template v-else>
 							❌ 回答错误，正确答案：{{ question.answer }}
-							<span v-if="question.tip" class="edu-quiz-tip">（{{ question.tip }}）</span>
 							<div class="edu-quiz-pass-tip">本回合直接跳过，轮到下一位玩家</div>
 						</template>
 					</div>
@@ -461,6 +511,33 @@ onBeforeUnmount(() => {
 	}
 }
 
+.edu-quiz-reward {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.25rem 0.6rem;
+	margin-bottom: 0.5rem;
+	padding: 0.3rem 0.55rem;
+	border-radius: 0.55rem;
+	background: rgba(254, 243, 199, 0.8);
+	border: 0.08rem dashed rgba(217, 119, 6, 0.4);
+	font-size: 0.96rem;
+	font-weight: 600;
+	color: #92400e;
+
+	&.is-retry {
+		background: rgba(224, 242, 254, 0.85);
+		border-color: rgba(2, 132, 199, 0.35);
+		color: #075985;
+	}
+
+	.edu-quiz-reward-streak {
+		color: #b91c1c;
+		font-weight: 800;
+	}
+}
+
 .edu-quiz-feedback {
 	margin-top: 0.8rem;
 	font-size: 1.08rem;
@@ -612,26 +689,115 @@ onBeforeUnmount(() => {
 	}
 }
 
-.edu-wrong-confirm {
+.edu-wrong-review {
 	width: 100%;
-	margin-top: 1rem;
-	padding: 0.95rem 1rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	text-align: left;
+	background: #ffffff;
+	border: 0.08rem solid #fecaca;
+	border-radius: 0.75rem;
+	padding: 0.65rem 0.75rem;
+	box-sizing: border-box;
+
+	.edu-wrong-question {
+		font-size: 1.1rem;
+		font-weight: 800;
+		color: #1f2937;
+		line-height: 1.45;
+		white-space: pre-wrap;
+	}
+
+	.edu-wrong-row {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+
+	.edu-wrong-row-label {
+		font-size: 0.85rem;
+		font-weight: 700;
+		color: #4b5563;
+		background: #f3f4f6;
+		border-radius: 0.4rem;
+		padding: 0.1rem 0.45rem;
+	}
+
+	.edu-wrong-mine {
+		font-size: 1rem;
+		font-weight: 700;
+		color: #b91c1c;
+		text-decoration: line-through;
+	}
+
+	.edu-wrong-answer-text {
+		font-size: 1.15rem;
+		font-weight: 900;
+		color: #15803d;
+	}
+
+	.edu-wrong-kp {
+		font-size: 0.95rem;
+		font-weight: 600;
+		color: #1d4ed8;
+	}
+
+	.edu-wrong-tip {
+		font-size: 0.95rem;
+		color: #4b5563;
+		line-height: 1.45;
+		white-space: pre-wrap;
+	}
+}
+
+.edu-wrong-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.55rem;
+	width: 100%;
+	margin-top: 0.35rem;
+
+	button {
+		flex: 1 1 9.5rem;
+		min-height: 3.5rem;
+		padding: 0.7rem 0.6rem;
+		border-radius: 0.8rem;
+		font-size: 1.18rem;
+		font-weight: 800;
+		cursor: pointer;
+		transition: opacity 0.15s ease, transform 0.12s ease;
+
+		&:active {
+			transform: scale(0.98);
+		}
+	}
+}
+
+.edu-wrong-retry {
 	border: none;
-	border-radius: 0.8rem;
-	background: #dc2626;
+	background: #16a34a;
 	color: #fff;
-	font-size: 1.3rem;
-	font-weight: 800;
-	letter-spacing: 0.04em;
-	cursor: pointer;
-	transition: opacity 0.15s ease, transform 0.12s ease;
+
+	&:disabled {
+		opacity: 0.7;
+		cursor: progress;
+	}
+}
+
+.edu-wrong-confirm {
+	border: 0.14rem solid #fca5a5;
+	background: #fff;
+	color: #b91c1c;
 
 	&:hover {
-		opacity: 0.9;
+		background: #fef2f2;
 	}
+}
 
-	&:active {
-		transform: scale(0.98);
-	}
+.edu-wrong-hint {
+	font-size: 0.9rem;
+	color: #6b7280;
 }
 </style>
