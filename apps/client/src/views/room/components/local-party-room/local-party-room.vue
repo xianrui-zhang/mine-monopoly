@@ -68,6 +68,13 @@ const roleSelectorVisible = ref(false);
 const tempRoleSelectedId = ref<string[]>([]);
 const roleTargetUserId = ref("");
 const gameSettingFormVisible = ref(false);
+const mapMoreVisible = ref(false);
+/** 面向小朋友的本局目标说明 */
+const roomGoalText = computed(() => {
+	const target = roomInfoStore.gameSetting?.targetMoney?.value;
+	if (typeof target === "number" && target > 0) return `本局目标：先赚到 ${target} 元，或让其他玩家全部出局`;
+	return "本局目标：让其他玩家全部出局";
+});
 const saveDialogVisible = ref(false);
 const saveRecords = ref<SaveRecord[]>([]);
 const switchingMap = ref(false);
@@ -210,6 +217,7 @@ async function handleChangeMap() {
 }
 
 async function handleSwitchMapPreset() {
+	mapMoreVisible.value = false;
 	if (switchingMap.value) return;
 	const target = isTestMapActive.value
 		? { url: defaultMapUrl, fileName: DEFAULT_MAP_FILE_NAME, name: DEFAULT_MAP_NAME }
@@ -232,6 +240,7 @@ async function handleSwitchMapPreset() {
 }
 
 async function handleUploadMap() {
+	mapMoreVisible.value = false;
 	if (window.platformAPI?.importLocalMap && window.platformAPI.findLocalMapByHash) {
 		const imported = await window.platformAPI.importLocalMap();
 		if (imported.status === "failed") {
@@ -343,46 +352,41 @@ function handleGameStart() {
 
 					<div class="map-preview-inroom">
 						<div class="map-cover-container">
-							<MapPreviewer class="map-previewer" v-if="currentMap" :map="currentMap" />
+							<MapPreviewer class="map-previewer" v-if="currentMap" :map="currentMap" :hide-meta="true" />
 							<span v-else>上传地图 & 选择官方地图</span>
 						</div>
 						<div class="select-map-button">
-							<FpPopover placement="top">
+							<FpPopover placement="top" trigger="click" v-model:visible="mapMoreVisible">
 								<template #default>
-									<button :class="{ nomap: !Boolean(roomInfoStore.mapId) }" class="btn-small" @click="handleUploadMap">
-										<FontAwesomeIcon style="font-size: 0.9rem" icon="fa-upload" />
-									</button>
+									<button type="button" class="more-button" title="更多地图操作">更多</button>
 								</template>
 								<template #content>
-									<div class="tips">导入本地地图</div>
+									<div class="map-more-menu">
+										<button type="button" class="btn-small" @click="handleUploadMap">导入本地地图</button>
+										<button type="button" class="btn-small" :disabled="switchingMap" @click="handleSwitchMapPreset">
+											{{ isTestMapActive ? "切回经典版地图" : "切换到测试版地图" }}
+										</button>
+									</div>
 								</template>
 							</FpPopover>
-							<button
-								class="switch-map-button"
-								:disabled="switchingMap"
-								:title="isTestMapActive ? '切换回非常好地图（经典股票规则）' : '切换到非常好地图-测试版（新版股票平衡系统）'"
-								@click="handleSwitchMapPreset"
-							>
-								<FontAwesomeIcon style="font-size: 0.9rem; margin-right: 0.3rem" icon="shuffle" />
-								{{ isTestMapActive ? "切回经典版" : "切换测试版" }}
-							</button>
 							<button :class="{ nomap: !Boolean(roomInfoStore.mapId) }" @click="handleSelectMap">选择地图</button>
 						</div>
 					</div>
 
-					<div class="local-map-tips">可以在“设置”页面导入地图到本地</div>
+					<MyBankSettings />
 
 					<div class="game-setting">
+						<div class="game-goal">🎯 {{ roomGoalText }}</div>
 						<button class="game-setting-button btn-small" v-if="currentMap" @click="gameSettingFormVisible = true">
 							修改地图参数
 						</button>
-						<div class="game-setting-item" v-for="(setting, key) in gameSettingForShow" :key="key">
-							<span class="label">{{ setting.label }}:</span>
-							<span class="value">{{ setting.displayValue }}</span>
+						<div class="game-setting-list">
+							<div class="game-setting-item" v-for="(setting, key) in gameSettingForShow" :key="key">
+								<span class="label">{{ setting.label }}</span>
+								<span class="value">{{ setting.displayValue }}</span>
+							</div>
 						</div>
 					</div>
-
-					<MyBankSettings />
 
 					<div class="room-footbar">
 						<div v-if="saveRecords.length > 0" class="footbar-row">

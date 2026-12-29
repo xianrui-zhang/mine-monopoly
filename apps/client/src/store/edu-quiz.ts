@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import {
+	EDU_QUIZ_TIMEOUT_SECONDS,
 	generateQuizQuestion,
 	isQuizAnswerCorrect,
 	loadMyBankConfig,
@@ -17,6 +18,8 @@ export interface EduQuizActive {
 	question: EduQuizQuestion | null;
 	error: string | null;
 	startedAt: number;
+	/** 本题答题限时（秒），默认 45 秒 */
+	timeoutSeconds: number;
 	resolved: boolean;
 	selectedIndex: number | null;
 	correct: boolean | null;
@@ -74,7 +77,7 @@ export const useEduQuiz = defineStore("edu-quiz", {
 			}
 			return fallback as EduQuizQuestion;
 		},
-		openRequest(request: { playerId: string; timeoutId: string }) {
+		openRequest(request: { playerId: string; timeoutId: string; timeoutSeconds?: number }) {
 			if (this.active && this.active.timeoutId === request.timeoutId) return;
 			let question: EduQuizQuestion | null = null;
 			let error: string | null = null;
@@ -89,6 +92,7 @@ export const useEduQuiz = defineStore("edu-quiz", {
 				question,
 				error,
 				startedAt: Date.now(),
+				timeoutSeconds: request.timeoutSeconds && request.timeoutSeconds > 0 ? request.timeoutSeconds : EDU_QUIZ_TIMEOUT_SECONDS,
 				resolved: false,
 				selectedIndex: null,
 				correct: null,

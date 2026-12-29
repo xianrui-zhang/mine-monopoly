@@ -23,7 +23,7 @@ const particleIcon = computed(() => isGain.value ? "💰" : "💸");
 const formattedAmount = computed(() => {
   const sign = isGain.value ? "+" : "-";
   const absAmount = Math.abs(props.amount);
-  return sign + absAmount.toString() + "￥";
+  return sign + absAmount.toString() + "元";
 });
 
 onMounted(() => {

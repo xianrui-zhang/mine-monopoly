@@ -55,7 +55,19 @@ export const EDU_VOLUMES: { value: EduVolume; label: string }[] = [
 	{ value: "down", label: "下册" },
 ];
 
-export const MYBANK_DEFAULT_CONFIG: MyBankConfig = { subject: "chinese", grade: 4, volume: "up" };
+export const MYBANK_DEFAULT_CONFIG: MyBankConfig = { subject: "chinese", grade: 1, volume: "" };
+
+/** 答题限时（秒）：与 Worker 默认答题超时保持一致，用于弹窗倒计时展示 */
+export const EDU_QUIZ_TIMEOUT_SECONDS = 45;
+
+/** 是否已经保存过题库偏好（用于首次进入时的选年级引导） */
+export function hasSavedMyBankConfig(): boolean {
+	try {
+		return Boolean(localStorage.getItem(MYBANK_PREF_KEY));
+	} catch {
+		return false;
+	}
+}
 
 const VALID_SUBJECTS: EduSubject[] = ["pinyin", "english", "math", "chinese"];
 const VALID_VOLUMES: EduVolume[] = ["", "up", "down"];

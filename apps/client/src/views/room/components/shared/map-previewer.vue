@@ -5,7 +5,7 @@ import { env } from "@mine-monopoly/env";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import MapChangelogDialog from "@src/views/room/components/map-changelog-dialog.vue";
 
-const { map } = defineProps<{ map: GameMapInDb }>();
+const { map, hideMeta = false } = defineProps<{ map: GameMapInDb; hideMeta?: boolean }>();
 
 const changelogVisible = ref(false);
 
@@ -43,10 +43,10 @@ const latestLogPreview = computed(() => {
 				<div class="name-row" :class="{ 'is-official': map.isOfficial }">
 					<div class="name">{{ map.name }}</div>
 					<div v-if="map.isOfficial" class="official-badge" title="官方地图">官方</div>
-					<div v-else class="workshop-badge" title="创意工坊">创意工坊</div>
+					<div v-else-if="!hideMeta" class="workshop-badge" title="创意工坊">创意工坊</div>
 				</div>
 				<div
-					v-if="hasChangelog"
+					v-if="hasChangelog && !hideMeta"
 					class="changelog-entry"
 					@click.stop="changelogVisible = true"
 					title="查看更新日志"
@@ -62,7 +62,7 @@ const latestLogPreview = computed(() => {
 					</div>
 				</div>
 			</div>
-			<div class="bottom">
+			<div v-if="!hideMeta" class="bottom">
 				<div class="version">版本: v{{ map.version }}</div>
 				<span class="author-name" :class="{ 'is-official': map.isOfficial }">{{ map.author }}</span>
 			</div>

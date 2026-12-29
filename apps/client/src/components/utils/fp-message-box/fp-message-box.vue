@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, VNode, isVNode, computed } from "vue";
+import { ref, VNode, isVNode, computed, onMounted, onBeforeUnmount } from "vue";
 import FpDialog from "../fp-dialog/fp-dialog.vue";
 import { UISchema, FormSchema } from "@mine-monopoly/types";
 import UiRenderer from "../ui-renderer/ui-renderer.vue";
@@ -14,12 +14,34 @@ export interface Props {
 	confirmText?: string;
 	cancelText?: string;
 	showCancel?: boolean;
+	/** 超时时间（秒）：在弹窗内展示倒计时，帮助小朋友把握时间 */
+	timeoutSeconds?: number;
+	/** 超时结果说明 */
+	timeoutHint?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
 	title: "提示",
 	confirmText: "确认",
 	cancelText: "",
+});
+
+const mountedAt = Date.now();
+const now = ref(Date.now());
+let countdownTimer: number | undefined;
+const remainingSeconds = computed(() => {
+	if (!props.timeoutSeconds || props.timeoutSeconds <= 0) return null;
+	return Math.max(0, Math.ceil(props.timeoutSeconds - (now.value - mountedAt) / 1000));
+});
+onMounted(() => {
+	if (props.timeoutSeconds && props.timeoutSeconds > 0) {
+		countdownTimer = window.setInterval(() => {
+			now.value = Date.now();
+		}, 250);
+	}
+});
+onBeforeUnmount(() => {
+	if (countdownTimer !== undefined) window.clearInterval(countdownTimer);
 });
 
 const emits = defineEmits<{
@@ -100,6 +122,12 @@ const handleDialogClose = () => {
 			/>
 		</div>
 
+		<div v-if="remainingSeconds !== null" class="message-timeout" :class="{ 'is-urgent': remainingSeconds <= 10 }">
+			<span class="timeout-clock" aria-hidden="true">⏰</span>
+			<span class="timeout-text">剩余 {{ remainingSeconds }} 秒</span>
+			<span v-if="timeoutHint" class="timeout-hint">· {{ timeoutHint }}</span>
+		</div>
+
 		<div class="message-footer">
 			<button v-if="cancelText" class="btn-cancel" @click="handleCancel">
 				{{ cancelText }}
@@ -114,7 +142,7 @@ const handleDialogClose = () => {
 
 <style lang="scss" scoped>
 .message-content {
-	font-size: 1rem;
+	font-size: 1.05rem;
 	color: var(--fp-color-text-regular, #333);
 	line-height: 1.5;
 
@@ -138,16 +166,47 @@ const handleDialogClose = () => {
 	}
 }
 
+.message-timeout {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.25rem;
+	margin-top: 0.75rem;
+	padding: 0.4rem 0.6rem;
+	border-radius: 0.5rem;
+	background: rgba(245, 158, 11, 0.14);
+	color: #b45309;
+	font-size: 0.95rem;
+	font-weight: 700;
+
+	&.is-urgent {
+		background: rgba(220, 38, 38, 0.14);
+		color: #b91c1c;
+	}
+
+	.timeout-hint {
+		font-weight: 500;
+		color: #7c5a26;
+	}
+	&.is-urgent .timeout-hint {
+		color: #b91c1c;
+	}
+}
+
 .message-footer {
 	display: flex;
 	justify-content: flex-end;
-	gap: 0.75rem;
-	margin-top: 0.625rem;
+	gap: 0.8rem;
+	margin-top: 0.75rem;
 
 	button {
-		padding: 0.5em 1.2em;
-		border-radius: 0.375rem;
-		font-size: 1rem;
+		min-height: 3.5rem;
+		min-width: 6.6rem;
+		padding: 0.6em 1.4em;
+		border-radius: 0.55rem;
+		font-size: 1.1rem;
+		font-weight: 700;
 		cursor: pointer;
 		border: none;
 		transition: filter 0.2s;

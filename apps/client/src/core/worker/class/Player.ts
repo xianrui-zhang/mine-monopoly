@@ -130,14 +130,14 @@ export class Player implements IPlayer {
 					type: "div",
 					children: [
 						{
-							id: "money-tag",
-							type: "text",
-							content: "￥",
-						},
-						{
 							id: "money-text",
 							type: "text",
 							textBinding: "player.money",
+						},
+						{
+							id: "money-tag",
+							type: "text",
+							content: "元",
 						},
 					],
 				},

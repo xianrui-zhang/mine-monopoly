@@ -415,12 +415,25 @@ const handleChangeMapInternal = async (
 		}
 		const roomInfoStore = useRoomInfo();
 		roomInfoStore.roleList = tempRoleList;
-		roomInfoStore.gameSettingForm = gameMap.gameSettingForm;
+		// 面向儿童：回合思考时间至少给 30 秒（即使地图默认值是 15 秒）
+		const MIN_TURN_TIMEOUT_SECONDS = 30;
+		const adjustedSettingForm = gameMap.gameSettingForm.map((formSchema) => {
+			if (formSchema.key !== "turnTimeout") return formSchema;
+			const rawDefault = Number(formSchema.defaultValue);
+			const defaultValue = Number.isFinite(rawDefault) ? Math.max(rawDefault, MIN_TURN_TIMEOUT_SECONDS) : MIN_TURN_TIMEOUT_SECONDS;
+			return {
+				...formSchema,
+				label: "回合倒计时(秒)",
+				min: Math.max(Number(formSchema.min ?? 0), MIN_TURN_TIMEOUT_SECONDS),
+				defaultValue,
+			};
+		});
+		roomInfoStore.gameSettingForm = adjustedSettingForm;
 
 		// 切换地图时，所有客户端立即以新地图的默认参数覆盖旧地图设置。
 		// 不能只等待房主的同步消息，否则参数表单可能短暂或持续显示上一张地图的值。
 		const defaultGameSetting: GameSetting = {};
-		gameMap.gameSettingForm.forEach((formSchema) => {
+		adjustedSettingForm.forEach((formSchema) => {
 			defaultGameSetting[formSchema.key] = {
 				label: formSchema.label,
 				value: formSchema.defaultValue,
@@ -439,7 +452,9 @@ const handleChangeMapInternal = async (
 			client.randomizeAIRoles();
 			client.changeGameSetting(defaultGameSetting);
 		}
-		FPMessage({ type: "info", message: `地图加载成功: ${mapInfo.name} v${mapInfo.version}` });
+		if (!useLocalParty().isActive) {
+			FPMessage({ type: "info", message: `地图加载成功: ${mapInfo.name}` });
+		}
 		useRoomInfo().mapInfo = mapInfo;
 		useRoomInfo().mapId = mapInfo.id;
 		//地图加载完毕后发送信号
@@ -773,7 +788,11 @@ const handleConfirmDialog: ServerMessageHandler<SocketMsgType.ConfirmDialog> = (
 const handleQuizRequest: ServerMessageHandler<SocketMsgType.QuizRequest> = (msg) => {
 	const data = msg.data;
 	if (!data) return;
-	useEduQuiz().openRequest({ playerId: data.playerId, timeoutId: data.timeoutId || "" });
+	useEduQuiz().openRequest({
+		playerId: data.playerId,
+		timeoutId: data.timeoutId || "",
+		timeoutSeconds: data.timeoutSeconds,
+	});
 };
 
 const handleFormDialog: ServerMessageHandler<SocketMsgType.FormDialog> = (msg, client) => {
@@ -1034,7 +1053,9 @@ async function handleCustomMapDescriptor(
 			fileSha256: descriptor.fileSha256,
 			reason: "local-miss",
 		});
-		FPMessage({ type: "info", message: "正在从房主获取地图..." });
+		if (!useLocalParty().isActive) {
+			FPMessage({ type: "info", message: "正在从房主获取地图..." });
+		}
 		return;
 	}
 

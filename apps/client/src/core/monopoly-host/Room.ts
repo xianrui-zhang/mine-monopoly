@@ -780,15 +780,20 @@ export class Room {
 				{ roomId: this.roomId },
 				{
 					type: "success",
-					content: "加入房间成功",
+					content: this.localParty ? "欢迎来到本地派对！" : "加入房间成功",
 				},
 				this.roomId,
 			);
-			this.roomBroadcast({
+			// 只通知房间内的其他玩家，避免自己刚进房间就看到「自己加入了房间」的重复提示
+			const joinNotify: ServerSocketMessage = {
 				type: SocketMsgType.MsgNotify,
 				source: SocketMsgSource.Server,
 				data: undefined,
-				msg: { type: "success", content: `${userInRoom.username}加入了房间` },
+				msg: { type: "info", content: `${userInRoom.username}加入了房间` },
+			};
+			this.userList.forEach((other) => {
+				if (other.userId === userInRoom.userId) return;
+				other.socketClient.send(JSON.stringify(joinNotify));
 			});
 			this.roomInfoBroadcast();
 
@@ -1073,12 +1078,7 @@ export class Room {
 
 	public changeGameSetting(gameSetting: GameSetting): void {
 		this.gameSetting = gameSetting;
-		this.roomBroadcast({
-			type: SocketMsgType.MsgNotify,
-			source: SocketMsgSource.Server,
-			data: undefined,
-			msg: { type: "info", content: "地图设置有变更" },
-		});
+		// 参数变更通过房间信息同步刷新界面即可，不再额外弹出顶部提示，避免刷屏遮挡操作区
 		this.roomInfoBroadcast();
 	}
 

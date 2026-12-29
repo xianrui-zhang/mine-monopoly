@@ -551,10 +551,11 @@ export class GameProcess implements IGameProcess {
 
 	private pendingSaveData: { snapshot: SaveSnapshot; aiPlayerIds: string[] } | null = null;
 
-	/** 从游戏设置中获取回合默认超时（毫秒），取不到时回退 15000ms */
+	/** 从游戏设置中获取回合默认超时（毫秒）：面向儿童，最少给 30 秒思考时间 */
 	private get defaultTimeoutMs(): number {
 		const seconds = this.gameSetting.turnTimeout?.value;
-		return typeof seconds === "number" && seconds > 0 ? seconds * 1000 : 15000;
+		const ms = typeof seconds === "number" && seconds > 0 ? seconds * 1000 : 30000;
+		return Math.max(ms, GameProcess.MIN_TURN_TIMEOUT_MS);
 	}
 
 	/** 掷骰前答题门禁：每个玩家回合开始时重置 */
@@ -567,6 +568,8 @@ export class GameProcess implements IGameProcess {
 	private currentRoundDiceRolledPlayerId: string | null = null;
 	/** 答题等待超时（毫秒），不短于 45 秒，避免和回合操作倒计时互相干扰 */
 	private static readonly QUIZ_TIMEOUT_MS = 45000;
+	/** 儿童向最小回合思考时间（毫秒）：无论地图默认值多少，都给至少 30 秒 */
+	private static readonly MIN_TURN_TIMEOUT_MS = 30000;
 	/** 随机事件卡等待玩家确认的超时（毫秒），超时后自动继续，避免流程卡住 */
 	private static readonly FORTUNE_CARD_ACK_TIMEOUT_MS = 20000;
 
@@ -2022,12 +2025,12 @@ export class GameProcess implements IGameProcess {
 							const res = await arrivedPlayer.cost(effectiveToll, MoneyTag.PROPOERTY, owner);
 							this.messageNotify([arrivedPlayer.id], {
 								type: "error",
-								content: `你到达了${owner.name}的地皮: ${property.name}，支付了${res.actualCost}￥过路费${monopolyNote}`,
+								content: `你到达了${owner.name}的地皮: ${property.name}，支付了${res.actualCost}元过路费${monopolyNote}`,
 							});
 							await owner.gain(res.actualCost, MoneyTag.PROPOERTY, arrivedPlayer);
 							this.messageNotify([ownerPlayer.id], {
 								type: "success",
-								content: `${arrivedPlayer.name}到达了你的地皮: ${property.name}，支付了${res.actualCost}￥过路费${monopolyNote}`,
+								content: `${arrivedPlayer.name}到达了你的地皮: ${property.name}，支付了${res.actualCost}元过路费${monopolyNote}`,
 							});
 							this.messageNotify(
 								Array.from(this.players.values())
@@ -2035,7 +2038,7 @@ export class GameProcess implements IGameProcess {
 									.map((p) => p.id),
 								{
 									type: "info",
-									content: `${arrivedPlayer.name}到达了${owner.name}的地皮: ${property.name}，支付了${res.actualCost}￥过路费${monopolyNote}`,
+									content: `${arrivedPlayer.name}到达了${owner.name}的地皮: ${property.name}，支付了${res.actualCost}元过路费${monopolyNote}`,
 								},
 							);
 
@@ -2043,7 +2046,7 @@ export class GameProcess implements IGameProcess {
 								`${this.createGameLinkItem(GameLinkItem.Player, arrivedPlayer.id)} 到达了 ${this.createGameLinkItem(
 									GameLinkItem.Player,
 									owner.id,
-								)} 的地皮: ${this.createGameLinkItem(GameLinkItem.Property, property.id)}，支付了 ${res.actualCost}￥ 过路费${monopolyNote}`,
+								)} 的地皮: ${this.createGameLinkItem(GameLinkItem.Property, property.id)}，支付了 ${res.actualCost}元 过路费${monopolyNote}`,
 							);
 						}
 
@@ -2212,9 +2215,9 @@ export class GameProcess implements IGameProcess {
 				if (player.tickBomb()) {
 					const bombDamage = Math.round(1500 * (this.currentMultiplier || 1));
 					const bombRes = await player.cost(bombDamage, MoneyTag.CARD);
-					this.msgNotifyBroadcast("error", `${player.name} 身上的定时炸弹爆炸了，损失 ${bombRes.actualCost}￥`);
+					this.msgNotifyBroadcast("error", `${player.name} 身上的定时炸弹爆炸了，损失 ${bombRes.actualCost}元`);
 					this.gameLogBroadcast(
-						`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 身上的定时炸弹爆炸，损失 ${bombRes.actualCost}￥`,
+						`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 身上的定时炸弹爆炸，损失 ${bombRes.actualCost}元`,
 					);
 				}
 				this.gameDataBroadcast();
@@ -2904,12 +2907,12 @@ export class GameProcess implements IGameProcess {
 			gate.promise = (async () => {
 				this.setCurrentEventName(`等待${player.name}答题`);
 				const timeoutId = randomString(16);
+				const timeout = Math.max(this.defaultTimeoutMs, GameProcess.QUIZ_TIMEOUT_MS);
 				sendToUsers([playerId], {
 					type: SocketMsgType.QuizRequest,
 					source: SocketMsgSource.Server,
-					data: { playerId, timeoutId },
+					data: { playerId, timeoutId, timeoutSeconds: Math.ceil(timeout / 1000) },
 				});
-				const timeout = Math.max(this.defaultTimeoutMs, GameProcess.QUIZ_TIMEOUT_MS);
 				const result = await operationListener.onceAsyncWithTimeout(playerId, OperateType.QuizResult, {
 					timeout,
 					timeoutId,
@@ -3348,7 +3351,7 @@ export class GameProcess implements IGameProcess {
 							id: candidate.id,
 							label: candidate.name,
 							actionType: "target",
-							description: `现金 ${info.money}，地产 ${info.properties.length} 处${info.isBankrupted ? "，已破产" : ""}。`,
+							description: `现金 ${info.money}，地产 ${info.properties.length} 处${info.isBankrupted ? "，资金耗尽" : ""}。`,
 							payload: {
 								id: candidate.id,
 								type: "player",
@@ -4142,6 +4145,12 @@ export class GameProcess implements IGameProcess {
 
 		const timeoutId = randomString(16);
 		const timeout = config?.timeout ?? this.defaultTimeoutMs;
+		// 把倒计时与超时后果展示在弹窗里，避免孩子不知道超时会发生什么
+		const optionWithTimeout: ConfirmDialogOption = {
+			...option,
+			timeoutSeconds: Math.max(1, Math.round(timeout / 1000)),
+			timeoutHint: option.timeoutHint ?? `超时会自动选择「${option.cancelText || "取消"}」`,
+		};
 
 		// 真实玩家，显示对话框
 		sendToUsers([playerId], {
@@ -4149,7 +4158,7 @@ export class GameProcess implements IGameProcess {
 			source: SocketMsgSource.Server,
 			data: {
 				playerId,
-				option,
+				option: optionWithTimeout,
 				timeoutId,
 			},
 		});
@@ -4532,12 +4541,12 @@ export class GameProcess implements IGameProcess {
 			if (card.cash > 0) {
 				await player.gain(amount, MoneyTag.CARD);
 				this.gameLogBroadcast(
-					`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 抽到「${card.name}」，获得 ${amount}￥`,
+					`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 抽到「${card.name}」，获得 ${amount}元`,
 				);
 			} else {
 				const res = await player.cost(amount, MoneyTag.CARD);
 				this.gameLogBroadcast(
-					`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 抽到「${card.name}」，支付 ${res.actualCost}￥`,
+					`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 抽到「${card.name}」，支付 ${res.actualCost}元`,
 				);
 			}
 		}
@@ -4658,12 +4667,12 @@ export class GameProcess implements IGameProcess {
 			}
 		} else if (item.itemId === "tax_card") {
 			if (!targetPlayer || targetPlayer.id === player.id || targetPlayer.isBankrupted) {
-				fail("请选择一名对手作为查税目标");
+				fail("请选择一名对手作为礼物卡目标");
 				return;
 			}
 			const taxAmount = Math.min(Math.floor(targetPlayer.money * 0.1), Math.round(2000 * multiplier));
 			if (taxAmount <= 0) {
-				fail(`${targetPlayer.name} 身上没有现金可以征税`);
+				fail(`${targetPlayer.name} 身上没有现金可以发礼物`);
 				return;
 			}
 		} else if (item.itemId === "time_bomb") {
@@ -4673,7 +4682,7 @@ export class GameProcess implements IGameProcess {
 			}
 		} else if (item.itemId === "demon_card") {
 			if (!targetPlayer || targetPlayer.id === player.id || targetPlayer.isBankrupted) {
-				fail("请选择一名对手作为恶魔卡目标");
+				fail("请选择一名对手作为乌云卡目标");
 				return;
 			}
 		} else if (item.itemId === "angel_card") {
@@ -4700,18 +4709,18 @@ export class GameProcess implements IGameProcess {
 			const price = this.getPropertyBuyoutPrice(targetProp);
 			const expectedCost = Math.round(price * player.getDeityLoseMultiplier(MoneyTag.CARD));
 			if (player.money < expectedCost) {
-				fail(`现金不足：「${targetProp.name}」收购价为 ${expectedCost}￥`);
+				fail(`现金不足：「${targetProp.name}」收购价为 ${expectedCost}元`);
 				return;
 			}
 		} else if (item.itemId === "snatch_card") {
 			if (!targetPlayer || targetPlayer.id === player.id || targetPlayer.isBankrupted) {
-				fail("请选择一名对手作为抢夺目标");
+				fail("请选择一名对手作为魔法手套目标");
 				return;
 			}
 			const canStealItem = (targetPlayer.fortuneItems?.length || 0) > 0 && (player.fortuneItems?.length || 0) < 4;
 			const canStealCash = targetPlayer.money > 0;
 			if (!canStealItem && !canStealCash) {
-				fail("对方既没有道具卡也没有现金可抢");
+				fail("对方既没有道具卡也没有现金可拿");
 				return;
 			}
 		}
@@ -4774,9 +4783,9 @@ export class GameProcess implements IGameProcess {
 			case "demon_card": {
 				const target = targetPlayer!;
 				target.addDeityEffect(createDeityEffect(DEMON_AURA_CARD, 3));
-				this.msgNotifyBroadcast("warning", `${player.name} 使用恶魔卡，${target.name} 被恶魔缠身：所有支出翻倍，持续 3 回合`);
+				this.msgNotifyBroadcast("warning", `${player.name} 使用乌云卡，${target.name} 被乌云缠身：所有支出翻倍，持续 3 回合`);
 				this.gameLogBroadcast(
-					`${playerLink} 使用「恶魔卡」让 ${this.createGameLinkItem(GameLinkItem.Player, target.id)} 恶魔缠身（支出翻倍，3 回合）`,
+					`${playerLink} 使用「乌云卡」让 ${this.createGameLinkItem(GameLinkItem.Player, target.id)} 乌云缠身（支出翻倍，3 回合）`,
 				);
 				break;
 			}
@@ -4816,10 +4825,10 @@ export class GameProcess implements IGameProcess {
 				this.refreshDistrictMonopolyState();
 				this.msgNotifyBroadcast(
 					"info",
-					`${player.name} 用购地卡以 ${res.actualCost}￥ 从 ${targetOwner.name} 手中买下了「${targetProp.name}」`,
+					`${player.name} 用购地卡以 ${res.actualCost}元 从 ${targetOwner.name} 手中买下了「${targetProp.name}」`,
 				);
 				this.gameLogBroadcast(
-					`${playerLink} 使用「购地卡」以 ${res.actualCost}￥ 从 ${this.createGameLinkItem(GameLinkItem.Player, targetOwner.id)} 手中买下了 ${this.createGameLinkItem(GameLinkItem.Property, targetProp.id)}`,
+					`${playerLink} 使用「购地卡」以 ${res.actualCost}元 从 ${this.createGameLinkItem(GameLinkItem.Player, targetOwner.id)} 手中买下了 ${this.createGameLinkItem(GameLinkItem.Property, targetProp.id)}`,
 				);
 				break;
 			}
@@ -4831,8 +4840,8 @@ export class GameProcess implements IGameProcess {
 					const pick = targetItems[Math.floor(Math.random() * targetItems.length)];
 					const stolen = target.takeFortuneItem(pick.id);
 					if (stolen && player.addFortuneItem(stolen)) {
-						this.msgNotifyBroadcast("warning", `${player.name} 使用抢夺卡抢走了 ${target.name} 的道具卡「${stolen.name}」`);
-						this.gameLogBroadcast(`${playerLink} 使用「抢夺卡」抢走了 ${targetLink} 的「${stolen.name}」`);
+						this.msgNotifyBroadcast("warning", `${player.name} 使用魔法手套拿走了 ${target.name} 的道具卡「${stolen.name}」`);
+						this.gameLogBroadcast(`${playerLink} 使用「魔法手套」拿走了 ${targetLink} 的「${stolen.name}」`);
 						break;
 					}
 				}
@@ -4840,8 +4849,8 @@ export class GameProcess implements IGameProcess {
 				if (amount > 0) {
 					const res = await target.cost(amount, MoneyTag.CARD, player);
 					await player.gain(res.actualCost, MoneyTag.CARD, target);
-					this.msgNotifyBroadcast("warning", `${player.name} 使用抢夺卡从 ${target.name} 抢走了 ${res.actualCost}￥`);
-					this.gameLogBroadcast(`${playerLink} 使用「抢夺卡」从 ${targetLink} 抢走了 ${res.actualCost}￥`);
+					this.msgNotifyBroadcast("warning", `${player.name} 使用魔法手套从 ${target.name} 拿走了 ${res.actualCost}元`);
+					this.gameLogBroadcast(`${playerLink} 使用「魔法手套」从 ${targetLink} 拿走了 ${res.actualCost}元`);
 				}
 				break;
 			}
@@ -4850,9 +4859,9 @@ export class GameProcess implements IGameProcess {
 				const taxAmount = Math.min(Math.floor(target.money * 0.1), Math.round(2000 * multiplier));
 				const res = await target.cost(taxAmount, MoneyTag.CARD, player);
 				await player.gain(res.actualCost, MoneyTag.CARD, target);
-				this.msgNotifyBroadcast("info", `${player.name} 用查税卡向 ${target.name} 征收了 ${res.actualCost}￥税款`);
+				this.msgNotifyBroadcast("info", `${player.name} 用礼物卡向 ${target.name} 要了 ${res.actualCost}元礼物`);
 				this.gameLogBroadcast(
-					`${playerLink} 使用「查税卡」向 ${this.createGameLinkItem(GameLinkItem.Player, target.id)} 征收了 ${res.actualCost}￥`,
+					`${playerLink} 使用「礼物卡」向 ${this.createGameLinkItem(GameLinkItem.Player, target.id)} 要了 ${res.actualCost}元礼物`,
 				);
 				break;
 			}

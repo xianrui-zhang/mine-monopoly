@@ -706,7 +706,7 @@ export class GameRenderer {
 		const gameInfo = useGameData();
 		gameInfo.properties.forEach((property) => {
 			const textSprite = new TextSprite(
-				`${property.name}\n可购买: ${Math.round(property.sellCost)}￥`,
+				`${property.name}\n可购买: ${Math.round(property.sellCost)} 元`,
 				64,
 				"#000000",
 				10,
@@ -1982,12 +1982,12 @@ export class GameRenderer {
 							costList[newProperty.level] * useGameData().currentMultiplier * (monopolyBonus ? 2 : 1),
 						);
 						houseItem.textSprite.updateText(
-							`${newProperty.name}${monopolyBonus ? " 🏆" : ""}\n过路费: ${tollAmount}￥`,
+							`${newProperty.name}${monopolyBonus ? " 🏆" : ""}\n过路费: ${tollAmount} 元`,
 							newProperty.owner.color,
 						);
 					} else {
 						houseItem.textSprite.updateText(
-							`${newProperty.name}\n可购买: ${Math.round(newProperty.sellCost)}￥`,
+							`${newProperty.name}\n可购买: ${Math.round(newProperty.sellCost)} 元`,
 							"#000000",
 						);
 					}

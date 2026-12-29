@@ -25,7 +25,7 @@ const getRandomRotation = () => {
 		class="fly-item"
 		:style="{ left: startX - flyItemBox.width + 'px', top: startY - flyItemBox.height / 2 + 'px', color }"
 	>
-		<span :style="{ transform: `rotate(${getRandomRotation()}deg)` }">{{ text }}￥</span>
+		<span :style="{ transform: `rotate(${getRandomRotation()}deg)` }">{{ text }}元</span>
 	</div>
 </template>
 

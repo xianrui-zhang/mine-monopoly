@@ -8,6 +8,7 @@ import {
 	EDU_VOLUMES,
 	configLabel,
 	gradeLabel,
+	hasSavedMyBankConfig,
 	volumeLabel,
 	type EduQuizQuestion,
 } from "@src/utils/edu/mybank";
@@ -16,19 +17,30 @@ import type { EduSubject, EduVolume } from "edu-bank";
 const quizStore = useEduQuiz();
 const preview = ref<EduQuizQuestion | null>(null);
 const scopeLabel = computed(() => configLabel(quizStore.config));
+/** 首次进入：提示家长/孩子先选好年级和科目 */
+const showGuide = ref(!hasSavedMyBankConfig());
+
+function handleGuideDone() {
+	// 调用任意 setter 即可把当前默认配置写入本地，作为「已经选过」的标记
+	quizStore.setGrade(quizStore.grade);
+	showGuide.value = false;
+}
 
 function handleSubjectChange(event: Event) {
 	quizStore.setSubject((event.target as HTMLSelectElement).value as EduSubject);
+	showGuide.value = false;
 	preview.value = null;
 }
 
 function handleGradeChange(event: Event) {
 	quizStore.setGrade(Number((event.target as HTMLSelectElement).value));
+	showGuide.value = false;
 	preview.value = null;
 }
 
 function handleVolumeChange(event: Event) {
 	quizStore.setVolume((event.target as HTMLSelectElement).value as EduVolume);
+	showGuide.value = false;
 	preview.value = null;
 }
 
@@ -43,9 +55,19 @@ function handlePreview() {
 </script>
 
 <template>
-	<div class="mybank-settings">
-		<div class="mybank-title">📚 我的题库 · 掷骰前答题</div>
-		<div class="mybank-desc">每次掷骰前先答一道题：答对才能掷骰子，答错本回合直接跳过。</div>
+	<div class="mybank-settings" :class="{ 'is-first-visit': showGuide }">
+		<div class="mybank-head">
+			<div class="mybank-title">📚 学习设置 · 掷骰前答题</div>
+			<button type="button" class="btn-small mybank-preview-btn" @click="handlePreview">
+				{{ preview ? "换一题" : "预览题目" }}
+			</button>
+		</div>
+		<div class="mybank-desc">答对才能掷骰子，答错或超时本回合跳过（限时 45 秒 · 当前：{{ scopeLabel }}）</div>
+
+		<div v-if="showGuide" class="mybank-guide">
+			<div class="mybank-guide-text">👋 第一次玩？先选好孩子的年级和科目吧～</div>
+			<button type="button" class="btn-small mybank-guide-btn" @click="handleGuideDone">选好啦</button>
+		</div>
 
 		<div class="mybank-fields">
 			<label class="mybank-field">
@@ -74,13 +96,6 @@ function handlePreview() {
 			</label>
 		</div>
 
-		<div class="mybank-summary">
-			<span class="mybank-scope">抽题范围：{{ scopeLabel }}</span>
-			<button type="button" class="btn-small mybank-preview-btn" @click="handlePreview">
-				{{ preview ? "换一题" : "预览题目" }}
-			</button>
-		</div>
-
 		<div v-if="preview" class="mybank-preview">
 			<div class="mybank-preview-tag">
 				{{ preview.subjectLabel }} · {{ gradeLabel(preview.grade) }} · {{ volumeLabel(preview.volume) }}
@@ -101,6 +116,7 @@ function handlePreview() {
 <style lang="scss" scoped>
 .mybank-settings {
 	width: 100%;
+	flex: 0 0 auto;
 	box-sizing: border-box;
 	border-radius: 0.9rem;
 	border: 0.125rem dashed rgba(180, 83, 9, 0.35);
@@ -109,41 +125,96 @@ function handlePreview() {
 	color: #6b4e1f;
 }
 
+.mybank-settings.is-first-visit {
+	border-color: var(--fp-color-primary);
+	box-shadow: 0 0 0 0.14rem rgba(255, 143, 0, 0.25);
+}
+
+.mybank-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.4rem;
+	margin-bottom: 0.2rem;
+
+	.mybank-preview-btn {
+		flex: 0 0 auto;
+		font-size: 0.78rem;
+		padding: 0.3rem 0.55rem;
+		border-radius: 0.45rem;
+	}
+}
+
 .mybank-title {
-	font-size: 0.95rem;
+	font-size: 1.02rem;
 	font-weight: 700;
 	color: #92400e;
 	margin-bottom: 0.25rem;
 }
 
+.mybank-guide {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	margin-bottom: 0.35rem;
+	padding: 0.35rem 0.5rem;
+	border-radius: 0.55rem;
+	background: rgba(255, 143, 0, 0.14);
+	border: 0.1rem solid rgba(255, 143, 0, 0.45);
+
+	.mybank-guide-text {
+		flex: 1;
+		font-size: 0.82rem;
+		line-height: 1.4;
+		font-weight: 600;
+		color: #92400e;
+	}
+
+	.mybank-guide-btn {
+		flex: 0 0 auto;
+		font-size: 0.84rem;
+		padding: 0.35rem 0.65rem;
+		border-radius: 0.5rem;
+	}
+}
+
 .mybank-desc {
-	font-size: 0.78rem;
+	font-size: 0.82rem;
 	line-height: 1.45;
 	color: #8a6a3a;
 	margin-bottom: 0.5rem;
 }
 
 .mybank-fields {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.45rem;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.4rem 0.5rem;
 }
 
 .mybank-field {
 	display: flex;
 	align-items: center;
-	gap: 0.3rem;
-	font-size: 0.82rem;
+	gap: 0.35rem;
+	font-size: 0.88rem;
+	font-weight: 600;
 	color: #6b4e1f;
+	min-width: 0;
+
+	&:nth-child(3) {
+		grid-column: span 2;
+	}
 
 	select {
-		height: 1.9rem;
-		padding: 0 0.4rem;
-		border-radius: 0.45rem;
-		border: 0.0625rem solid rgba(180, 83, 9, 0.35);
+		flex: 1;
+		min-width: 0;
+		height: 2.15rem;
+		padding: 0 0.45rem;
+		border-radius: 0.5rem;
+		border: 0.08rem solid rgba(180, 83, 9, 0.4);
 		background: #fff;
 		color: #4b3621;
-		font-size: 0.82rem;
+		font-size: 0.92rem;
+		font-weight: 600;
 		outline: none;
 		cursor: pointer;
 	}

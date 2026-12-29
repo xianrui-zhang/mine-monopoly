@@ -33,6 +33,12 @@ interface DialogOption {
 
 	/** 是否可关闭（可选） */
 	closable?: boolean;
+
+	/** 超时时间（秒）：用于在弹窗内显示倒计时，提示孩子还剩多少时间 */
+	timeoutSeconds?: number;
+
+	/** 超时结果说明，如「超时会自动选择『不要』」 */
+	timeoutHint?: string;
 }
 
 /**

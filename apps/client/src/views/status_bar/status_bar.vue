@@ -13,14 +13,15 @@
 	import SaveButton from "./components/save-button.vue";
 
 	const router = useRoute();
-	const canChat = computed(() => router.name === "room" || router.name === "game");
+	// 仅在游戏页面显示延迟/FPS/连接技术信息；房间页保持干净，避免孩子被调试信息干扰
+	const showNetDebug = computed(() => router.name === "game");
 </script>
 
 <template>
 	<div class="status-bar">
-		<Ping v-if="canChat" />
-		<ConnectionMode v-if="canChat" />
-		<Fps v-if="canChat" />
+		<Ping v-if="showNetDebug" />
+		<ConnectionMode v-if="showNetDebug" />
+		<Fps v-if="showNetDebug" />
 		<!-- <FullScreenButton /> -->
 		<CameraFocusButton />
 		<ViewModeButton />

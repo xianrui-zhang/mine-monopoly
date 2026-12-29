@@ -777,6 +777,8 @@ export interface SocketMessageDataType {
 			playerId: string;
 			/** 本次答题的唯一 ID */
 			timeoutId?: string;
+			/** 答题限时（秒），用于弹窗倒计时展示 */
+			timeoutSeconds?: number;
 		};
 	};
 

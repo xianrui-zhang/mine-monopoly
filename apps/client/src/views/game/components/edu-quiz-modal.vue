@@ -27,6 +27,16 @@ const playerName = computed(() => {
 	if (fromGame) return fromGame;
 	return roomInfoStore.userList.find((user) => user.userId === playerId)?.username || "";
 });
+/** 答题倒计时：在弹窗内显示剩余秒数，超时按答错处理 */
+const now = ref(Date.now());
+let countdownTimer: number | undefined;
+const remainingSeconds = computed(() => {
+	const current = active.value;
+	if (!current || current.resolved) return null;
+	const total = current.timeoutSeconds || 45;
+	return Math.max(0, Math.ceil(total - (now.value - current.startedAt) / 1000));
+});
+
 /** 答错后的醒目结果弹窗：先在题面短暂展示正确选项，再切换为大号提示，需玩家点击确认 */
 const wrongDialogVisible = ref(false);
 
@@ -139,10 +149,14 @@ onMounted(() => {
 	const eventBus = useEventBus();
 	eventBus.on(GameEventType.TimeOut, handleTimeOut);
 	eventBus.on("round-turn", handleRoundTurn);
+	countdownTimer = window.setInterval(() => {
+		now.value = Date.now();
+	}, 250);
 });
 
 onBeforeUnmount(() => {
 	clearCloseTimer();
+	if (countdownTimer !== undefined) window.clearInterval(countdownTimer);
 	const eventBus = useEventBus();
 	eventBus.remove(GameEventType.TimeOut, handleTimeOut);
 	eventBus.remove("round-turn", handleRoundTurn);
@@ -174,7 +188,7 @@ onBeforeUnmount(() => {
 			</div>
 			<div v-else class="edu-quiz-card">
 				<div class="edu-quiz-head">
-					<span class="edu-quiz-badge">📚 我的题库 · 答对才能掷骰子</span>
+					<span class="edu-quiz-badge">📚 学习小问答 · 答对才能掷骰子</span>
 					<span class="edu-quiz-scope">{{ scopeLabel }}</span>
 				</div>
 
@@ -184,8 +198,14 @@ onBeforeUnmount(() => {
 					<span class="edu-quiz-player-label">答题</span>
 				</div>
 
+				<div v-if="remainingSeconds !== null" class="edu-quiz-countdown" :class="{ 'is-urgent': remainingSeconds <= 10 }">
+					<span class="edu-quiz-countdown-clock" aria-hidden="true">⏳</span>
+					<span>剩余 <b>{{ remainingSeconds }}</b> 秒</span>
+					<span class="edu-quiz-countdown-tip">超时按答错处理</span>
+				</div>
+
 				<template v-if="question">
-					<div class="edu-quiz-rule">答对才能掷骰子，答错本回合直接跳过</div>
+					<div class="edu-quiz-rule">答对才能掷骰子，答错或超时本回合直接跳过</div>
 					<div v-if="question.passage" class="edu-quiz-passage">{{ question.passage }}</div>
 					<div v-if="question.sub" class="edu-quiz-sub">{{ question.sub }}</div>
 					<div class="edu-quiz-text">{{ question.text }}</div>
@@ -242,14 +262,14 @@ onBeforeUnmount(() => {
 }
 
 .edu-quiz-card {
-	width: min(36rem, 94vw);
+	width: min(42rem, 94vw);
 	max-height: 92vh;
 	overflow-y: auto;
 	border-radius: 1.1rem;
 	background: #fffdf5;
 	border: 0.25rem solid var(--fp-color-primary, #3b5bdb);
 	box-shadow: 0 1rem 2.5rem rgba(15, 23, 42, 0.35);
-	padding: 1rem 1.2rem 1.1rem;
+	padding: 1.1rem 1.35rem 1.2rem;
 	color: #1f2937;
 }
 
@@ -263,12 +283,12 @@ onBeforeUnmount(() => {
 
 	.edu-quiz-badge {
 		font-weight: 700;
-		font-size: 1rem;
+		font-size: 1.08rem;
 		color: var(--fp-color-primary, #3b5bdb);
 	}
 
 	.edu-quiz-scope {
-		font-size: 0.8rem;
+		font-size: 0.92rem;
 		color: #6b7280;
 		background: rgba(59, 91, 219, 0.08);
 		border-radius: 0.4rem;
@@ -302,8 +322,40 @@ onBeforeUnmount(() => {
 	}
 }
 
+.edu-quiz-countdown {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.3rem 0.5rem;
+	margin-bottom: 0.55rem;
+	padding: 0.4rem 0.6rem;
+	border-radius: 0.55rem;
+	background: rgba(59, 91, 219, 0.1);
+	border: 0.125rem solid rgba(59, 91, 219, 0.3);
+	color: #3730a3;
+	font-size: 1.15rem;
+	font-weight: 700;
+
+	&.is-urgent {
+		background: rgba(220, 38, 38, 0.12);
+		border-color: rgba(220, 38, 38, 0.35);
+		color: #b91c1c;
+	}
+
+	.edu-quiz-countdown-clock {
+		font-size: 1.2rem;
+	}
+
+	.edu-quiz-countdown-tip {
+		font-size: 0.95rem;
+		font-weight: 600;
+		opacity: 0.85;
+	}
+}
+
 .edu-quiz-rule {
-	font-size: 0.8rem;
+	font-size: 1.05rem;
 	color: #b45309;
 	background: rgba(245, 158, 11, 0.12);
 	border-radius: 0.4rem;
@@ -313,7 +365,7 @@ onBeforeUnmount(() => {
 
 .edu-quiz-passage {
 	white-space: pre-wrap;
-	font-size: 0.85rem;
+	font-size: 1rem;
 	line-height: 1.55;
 	max-height: 8rem;
 	overflow-y: auto;
@@ -326,17 +378,17 @@ onBeforeUnmount(() => {
 }
 
 .edu-quiz-sub {
-	font-size: 0.78rem;
+	font-size: 0.95rem;
 	color: #6b7280;
 	margin-bottom: 0.2rem;
 }
 
 .edu-quiz-text {
-	font-size: 1.08rem;
+	font-size: 1.45rem;
 	font-weight: 700;
 	line-height: 1.5;
 	white-space: pre-wrap;
-	margin-bottom: 0.7rem;
+	margin-bottom: 0.8rem;
 }
 
 .edu-quiz-options {
@@ -348,14 +400,15 @@ onBeforeUnmount(() => {
 .edu-option {
 	display: flex;
 	align-items: center;
-	gap: 0.5rem;
-	padding: 0.55rem 0.65rem;
-	border-radius: 0.65rem;
-	border: 0.125rem solid #d1d5db;
+	gap: 0.6rem;
+	min-height: 3.6rem;
+	padding: 0.7rem 0.8rem;
+	border-radius: 0.75rem;
+	border: 0.15rem solid #d1d5db;
 	background: #fff;
 	color: #1f2937;
-	font-size: 0.95rem;
-	line-height: 1.35;
+	font-size: 1.22rem;
+	line-height: 1.38;
 	text-align: left;
 	cursor: pointer;
 	transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
@@ -371,13 +424,13 @@ onBeforeUnmount(() => {
 
 	.edu-option-key {
 		flex: 0 0 auto;
-		width: 1.5rem;
-		height: 1.5rem;
+		width: 2rem;
+		height: 2rem;
 		border-radius: 50%;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 0.8rem;
+		font-size: 1rem;
 		font-weight: 700;
 		background: #eef2ff;
 		color: var(--fp-color-primary, #3b5bdb);
@@ -409,8 +462,8 @@ onBeforeUnmount(() => {
 }
 
 .edu-quiz-feedback {
-	margin-top: 0.75rem;
-	font-size: 0.92rem;
+	margin-top: 0.8rem;
+	font-size: 1.08rem;
 	font-weight: 600;
 	line-height: 1.5;
 
@@ -429,14 +482,14 @@ onBeforeUnmount(() => {
 
 	.edu-quiz-pass-tip {
 		margin-top: 0.2rem;
-		font-size: 0.82rem;
+		font-size: 1rem;
 		font-weight: 400;
 		color: #6b7280;
 	}
 
 	.edu-quiz-ok-tip {
 		margin-top: 0.2rem;
-		font-size: 0.82rem;
+		font-size: 1rem;
 		font-weight: 400;
 		color: #6b7280;
 	}
@@ -444,13 +497,14 @@ onBeforeUnmount(() => {
 
 .edu-feedback-btn {
 	margin-left: 0.5rem;
-	padding: 0.3rem 0.8rem;
+	min-height: 3.6rem;
+	padding: 0.65rem 1.35rem;
 	border: none;
-	border-radius: 0.5rem;
+	border-radius: 0.6rem;
 	background: var(--fp-color-primary, #3b5bdb);
 	color: #fff;
-	font-size: 0.88rem;
-	font-weight: 600;
+	font-size: 1.2rem;
+	font-weight: 700;
 	cursor: pointer;
 	transition: opacity 0.15s ease;
 

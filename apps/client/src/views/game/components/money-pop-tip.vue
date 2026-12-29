@@ -11,7 +11,7 @@ const tipStyle = computed(() =>
 
 <template>
 	<popoverTransition>
-		<span class="money-pop-tip-content" :style="tipStyle">{{ tipContent }}￥</span>
+		<span class="money-pop-tip-content" :style="tipStyle">{{ tipContent }}元</span>
 	</popoverTransition>
 </template>
 
