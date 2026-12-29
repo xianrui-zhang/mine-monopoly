@@ -55,7 +55,7 @@ class AudioManager {
 			src: [getBGMPath()],
 			volume: 0.5,
 			loop: true,
-			preload: true,
+			preload: false,
 			autoplay: false,
 		});
 	}
@@ -91,6 +91,9 @@ class AudioManager {
 	public playBGM(): void {
 		if (!this.bgm) {
 			return;
+		}
+		if (this.bgm.state() === "unloaded") {
+			this.bgm.load();
 		}
 
 		// 检查是否静音（全局、主音量或背景音乐静音）
@@ -138,6 +141,9 @@ class AudioManager {
 	public fadeInBGM(duration: number = 1): void {
 		if (!this.bgm) {
 			return;
+		}
+		if (this.bgm.state() === "unloaded") {
+			this.bgm.load();
 		}
 
 		// 检查是否静音
