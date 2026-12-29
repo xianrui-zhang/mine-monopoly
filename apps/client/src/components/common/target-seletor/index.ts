@@ -5,7 +5,7 @@ import { FPMessageBox } from "@src/components/utils/fp-message-box";
 
 export async function showTargetSelector(
 	type: TargetSelectType,
-	option?: { title?: string; confirmText?: string; cancelText?: string; timeoutId?: string },
+	option?: { title?: string; confirmText?: string; cancelText?: string; timeoutId?: string; filterIds?: string[] },
 ) {
 	return new Promise<string[]>((resolve, reject) => {
 		let targetSelectedIdList: string[] = [];
@@ -13,6 +13,7 @@ export async function showTargetSelector(
 			title: option ? option.title : "选择目标",
 			content: h(TargetSelector, {
 				targetType: type,
+				filterIds: option?.filterIds,
 				onTargetSelected: (newValue: string[]) => {
 					targetSelectedIdList = newValue;
 				},

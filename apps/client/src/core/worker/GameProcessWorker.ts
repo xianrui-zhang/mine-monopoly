@@ -70,7 +70,7 @@ import {
 } from "@mine-monopoly/types";
 import { allRuntimeEnums } from "./runtime-enums";
 import { ButtonController } from "./ButtonController";
-import { buildFortuneCardNotice, createDeityEffect, createFortuneItem, drawFortuneCard, getFortuneCardDef, getFortuneItemDef } from "./deity-cards";
+import { ANGEL_AURA_CARD, DEMON_AURA_CARD, buildFortuneCardNotice, createDeityEffect, createFortuneItem, drawFortuneCard, getFortuneCardDef, getFortuneItemDef } from "./deity-cards";
 import { buildDistricts, type DistrictGroup, type DistrictMember } from "@src/core/district";
 
 import { Player, type MapMovementHistoryEntry } from "./class/Player";
@@ -4446,6 +4446,11 @@ export class GameProcess implements IGameProcess {
 		return { min: values[0], max: values[values.length - 1], values };
 	}
 
+	/** 购地卡收购价：地价 + 已建房屋投入 */
+	private getPropertyBuyoutPrice(property: IProperty): number {
+		return (property.sellCost || 0) + (property.buildCost || 0) * Math.max(0, property.level || 0);
+	}
+
 	/** 处理手牌道具卡使用 */
 	private async handleUseFortuneItem(
 		playerId: string,
@@ -4503,6 +4508,49 @@ export class GameProcess implements IGameProcess {
 				fail("请选择一名对手作为炸弹目标");
 				return;
 			}
+		} else if (item.itemId === "demon_card") {
+			if (!targetPlayer || targetPlayer.id === player.id || targetPlayer.isBankrupted) {
+				fail("请选择一名对手作为恶魔卡目标");
+				return;
+			}
+		} else if (item.itemId === "angel_card") {
+			if (!targetPlayer || targetPlayer.isBankrupted) {
+				fail("请选择一名玩家作为天使卡目标");
+				return;
+			}
+		} else if (item.itemId === "swap_land") {
+			const targetProp = payload.targetId ? this.properties.get(payload.targetId) : undefined;
+			if (!targetProp || !targetProp.owner || targetProp.owner.id === player.id) {
+				fail("请选择一名对手拥有的地皮");
+				return;
+			}
+			if (!player.properties || player.properties.length === 0) {
+				fail("你还没有地皮可用于交换");
+				return;
+			}
+		} else if (item.itemId === "buy_land") {
+			const targetProp = payload.targetId ? this.properties.get(payload.targetId) : undefined;
+			if (!targetProp || !targetProp.owner || targetProp.owner.id === player.id) {
+				fail("请选择一名对手拥有的地皮");
+				return;
+			}
+			const price = this.getPropertyBuyoutPrice(targetProp);
+			const expectedCost = Math.round(price * player.getDeityLoseMultiplier(MoneyTag.CARD));
+			if (player.money < expectedCost) {
+				fail(`现金不足：「${targetProp.name}」收购价为 ${expectedCost}￥`);
+				return;
+			}
+		} else if (item.itemId === "snatch_card") {
+			if (!targetPlayer || targetPlayer.id === player.id || targetPlayer.isBankrupted) {
+				fail("请选择一名对手作为抢夺目标");
+				return;
+			}
+			const canStealItem = (targetPlayer.fortuneItems?.length || 0) > 0 && (player.fortuneItems?.length || 0) < 4;
+			const canStealCash = targetPlayer.money > 0;
+			if (!canStealItem && !canStealCash) {
+				fail("对方既没有道具卡也没有现金可抢");
+				return;
+			}
 		}
 
 		// 消耗道具卡
@@ -4539,7 +4587,7 @@ export class GameProcess implements IGameProcess {
 				break;
 			}
 			case "robot_doll": {
-				player.removeDeityEffects(["misfortune_god", "thief_god"]);
+				player.removeDeityEffects(["misfortune_god", "thief_god", "demon"]);
 				const hadBomb = player.clearBomb();
 				const landGodCard = getFortuneCardDef("land_god");
 				if (landGodCard) player.addDeityEffect(createDeityEffect(landGodCard, 2));
@@ -4548,6 +4596,90 @@ export class GameProcess implements IGameProcess {
 					`${player.name} 使用了机器娃娃，清除了负面状态与炸弹${hadBomb ? "，并拆除了定时炸弹" : ""}，获得 2 回合土地神护佑`,
 				);
 				this.gameLogBroadcast(`${playerLink} 使用了「机器娃娃」，清除负面状态并获得 2 回合土地神护佑`);
+				break;
+			}
+			case "angel_card": {
+				const target = targetPlayer!;
+				target.addDeityEffect(createDeityEffect(ANGEL_AURA_CARD, 3));
+				const targetDesc = target.id === player.id ? "自己" : target.name;
+				this.msgNotifyBroadcast("success", `${player.name} 使用天使卡，${targetDesc} 获得「天使庇佑」：付钱减半，持续 3 回合`);
+				this.gameLogBroadcast(
+					`${playerLink} 使用「天使卡」让 ${this.createGameLinkItem(GameLinkItem.Player, target.id)} 获得「天使庇佑」（付钱减半，3 回合）`,
+				);
+				break;
+			}
+			case "demon_card": {
+				const target = targetPlayer!;
+				target.addDeityEffect(createDeityEffect(DEMON_AURA_CARD, 3));
+				this.msgNotifyBroadcast("warning", `${player.name} 使用恶魔卡，${target.name} 被恶魔缠身：所有支出翻倍，持续 3 回合`);
+				this.gameLogBroadcast(
+					`${playerLink} 使用「恶魔卡」让 ${this.createGameLinkItem(GameLinkItem.Player, target.id)} 恶魔缠身（支出翻倍，3 回合）`,
+				);
+				break;
+			}
+			case "swap_land": {
+				const targetProp = payload.targetId ? this.properties.get(payload.targetId) : undefined;
+				const targetOwner = targetProp?.owner as Player | undefined;
+				if (!targetProp || !targetOwner) break;
+				const valueOf = (p: IProperty) => (p.sellCost || 0) + (p.buildCost || 0) * Math.max(0, p.level || 0);
+				const targetValue = valueOf(targetProp);
+				const myCandidates = (player.properties || []).filter((p) => p.id !== targetProp.id);
+				if (myCandidates.length === 0) break;
+				const myProp = myCandidates.reduce(
+					(best, cur) =>
+						Math.abs(valueOf(cur) - targetValue) < Math.abs(valueOf(best) - targetValue) ? cur : best,
+					myCandidates[0],
+				);
+				await myProp.setOwner(targetOwner);
+				await targetProp.setOwner(player);
+				this.refreshDistrictMonopolyState();
+				this.msgNotifyBroadcast(
+					"info",
+					`${player.name} 用换地卡与 ${targetOwner.name} 交换了「${myProp.name}」和「${targetProp.name}」`,
+				);
+				this.gameLogBroadcast(
+					`${playerLink} 使用「换地卡」与 ${this.createGameLinkItem(GameLinkItem.Player, targetOwner.id)} 交换了 ${this.createGameLinkItem(GameLinkItem.Property, myProp.id)} 和 ${this.createGameLinkItem(GameLinkItem.Property, targetProp.id)}`,
+				);
+				break;
+			}
+			case "buy_land": {
+				const targetProp = payload.targetId ? this.properties.get(payload.targetId) : undefined;
+				const targetOwner = targetProp?.owner as Player | undefined;
+				if (!targetProp || !targetOwner) break;
+				const price = this.getPropertyBuyoutPrice(targetProp);
+				const res = await player.cost(price, MoneyTag.CARD, targetOwner);
+				await targetOwner.gain(res.actualCost, MoneyTag.CARD, player);
+				await targetProp.setOwner(player);
+				this.refreshDistrictMonopolyState();
+				this.msgNotifyBroadcast(
+					"info",
+					`${player.name} 用购地卡以 ${res.actualCost}￥ 从 ${targetOwner.name} 手中买下了「${targetProp.name}」`,
+				);
+				this.gameLogBroadcast(
+					`${playerLink} 使用「购地卡」以 ${res.actualCost}￥ 从 ${this.createGameLinkItem(GameLinkItem.Player, targetOwner.id)} 手中买下了 ${this.createGameLinkItem(GameLinkItem.Property, targetProp.id)}`,
+				);
+				break;
+			}
+			case "snatch_card": {
+				const target = targetPlayer!;
+				const targetLink = this.createGameLinkItem(GameLinkItem.Player, target.id);
+				const targetItems = target.fortuneItems || [];
+				if (targetItems.length > 0 && (player.fortuneItems?.length || 0) < 4) {
+					const pick = targetItems[Math.floor(Math.random() * targetItems.length)];
+					const stolen = target.takeFortuneItem(pick.id);
+					if (stolen && player.addFortuneItem(stolen)) {
+						this.msgNotifyBroadcast("warning", `${player.name} 使用抢夺卡抢走了 ${target.name} 的道具卡「${stolen.name}」`);
+						this.gameLogBroadcast(`${playerLink} 使用「抢夺卡」抢走了 ${targetLink} 的「${stolen.name}」`);
+						break;
+					}
+				}
+				const amount = Math.max(0, Math.min(target.money, Math.round(800 * multiplier)));
+				if (amount > 0) {
+					const res = await target.cost(amount, MoneyTag.CARD, player);
+					await player.gain(res.actualCost, MoneyTag.CARD, target);
+					this.msgNotifyBroadcast("warning", `${player.name} 使用抢夺卡从 ${target.name} 抢走了 ${res.actualCost}￥`);
+					this.gameLogBroadcast(`${playerLink} 使用「抢夺卡」从 ${targetLink} 抢走了 ${res.actualCost}￥`);
+				}
 				break;
 			}
 			case "tax_card": {

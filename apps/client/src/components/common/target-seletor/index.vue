@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { TargetSelectType } from "@mine-monopoly/types";
-import { provide, ref, watch } from "vue";
+import { provide, ref, watch, toRef } from "vue";
 import ToMapItem from "./components/to-map-item.vue";
 import ToOtherPlayer from "./components/to-other-player.vue";
 import ToPlayer from "./components/to-player.vue";
 import ToProperty from "./components/to-property.vue";
 import ToSelf from "./components/to-self.vue";
 
-const props = defineProps<{ targetType: TargetSelectType }>();
+const props = defineProps<{ targetType: TargetSelectType; filterIds?: string[] }>();
 const emits = defineEmits(["targetSelected"]);
 
 const targetIdList = ref<string[]>([]);
 
 provide("targetIdList", targetIdList);
+provide("filterIds", toRef(props, "filterIds"));
 
 watch(
 	targetIdList,

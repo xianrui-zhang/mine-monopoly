@@ -4,12 +4,21 @@ import { useGameData, useMapData } from "@src/store/game";
 import MiniMap from "./mini-map.vue";
 import PropertyInfoCard from "@src/views/game/utils/components/property-info-card.vue";
 
+const filterIdsRef = inject<Ref<string[] | undefined> | undefined>("filterIds", undefined);
+
 const selectedTargetIdList = inject<Ref<string[]>>("targetIdList", ref<string[]>([]));
 
 const mapDataStore = useMapData();
 const gameDataStore = useGameData();
+const allowedPropertyIds = computed(() => {
+	const ids = filterIdsRef?.value;
+	if (!ids || ids.length === 0) return null;
+	return new Set(ids);
+});
 const highLightMapItemIds = computed(() => {
-	return mapDataStore.mapItems.filter((item) => item.property).map((item) => item.id);
+	return mapDataStore.mapItems
+		.filter((item) => item.property && (!allowedPropertyIds.value || allowedPropertyIds.value.has(item.property.id)))
+		.map((item) => item.id);
 });
 
 const currentSelectedMapId = computed({
@@ -24,7 +33,7 @@ const currentSelectedMapId = computed({
 
 	set: (newMapItemId: string) => {
 		const mapItem = mapDataStore.mapItems.find((i) => i.id === newMapItemId);
-		if (mapItem && mapItem.property) {
+		if (mapItem && mapItem.property && (!allowedPropertyIds.value || allowedPropertyIds.value.has(mapItem.property.id))) {
 			selectedTargetIdList.value = [mapItem.property.id];
 		}
 	},

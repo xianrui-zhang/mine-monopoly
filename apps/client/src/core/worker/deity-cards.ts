@@ -4,7 +4,7 @@
  * 自动随 PlayerInfo 与存档快照同步/恢复。
  */
 
-import type { DeityEffectInfo, FortuneCardNotice, FortuneItemInfo } from "@mine-monopoly/types";
+import type { DeityEffectInfo, FortuneCardNotice, FortuneItemInfo, FortuneItemTargetType } from "@mine-monopoly/types";
 export type { FortuneCardNotice };
 
 export type FortuneTheme = "blessing" | "curse" | "neutral";
@@ -45,8 +45,43 @@ export interface FortuneItemDef {
 	accent: string;
 	description: string;
 	effectText: string;
-	targetType: "none" | "player" | "dice";
+	targetType: FortuneItemTargetType;
 }
+
+/** 天使卡 / 恶魔卡生成的附身效果定义（不进入随机事件抽卡池） */
+export const ANGEL_AURA_CARD: FortuneCardDef = {
+	id: "angel",
+	name: "天使庇佑",
+	emoji: "👼",
+	color: "#38bdf8",
+	accent: "#e0f2fe",
+	theme: "blessing",
+	description: "天使降临，庇佑平安。",
+	effectText: "付钱减半（含过路费），持续 3 回合",
+	weight: 0,
+	kind: "aura",
+	rounds: 3,
+	gainMultiplier: 1,
+	loseMultiplier: 0.5,
+	tollMultiplier: 1,
+};
+
+export const DEMON_AURA_CARD: FortuneCardDef = {
+	id: "demon",
+	name: "恶魔缠身",
+	emoji: "😈",
+	color: "#b91c1c",
+	accent: "#fee2e2",
+	theme: "curse",
+	description: "恶魔附身，厄运不断。",
+	effectText: "所有支出翻倍，持续 3 回合",
+	weight: 0,
+	kind: "aura",
+	rounds: 3,
+	gainMultiplier: 1,
+	loseMultiplier: 2,
+	tollMultiplier: 1,
+};
 
 export const FORTUNE_CARDS: FortuneCardDef[] = [
 	{
@@ -230,6 +265,71 @@ export const FORTUNE_CARDS: FortuneCardDef[] = [
 		kind: "item",
 		itemId: "time_bomb",
 	},
+	{
+		id: "angel_card",
+		name: "天使卡",
+		emoji: "👼",
+		color: "#38bdf8",
+		accent: "#e0f2fe",
+		theme: "blessing",
+		description: "天使降临，庇佑平安。",
+		effectText: "获得道具卡：指定一名玩家获得 3 回合「天使庇佑」，付钱减半，已加入手牌",
+		weight: 7,
+		kind: "item",
+		itemId: "angel_card",
+	},
+	{
+		id: "demon_card",
+		name: "恶魔卡",
+		emoji: "😈",
+		color: "#b91c1c",
+		accent: "#fee2e2",
+		theme: "curse",
+		description: "恶魔附身，厄运不断。",
+		effectText: "获得道具卡：指定一名对手恶魔缠身 3 回合，所有支出翻倍，已加入手牌",
+		weight: 7,
+		kind: "item",
+		itemId: "demon_card",
+	},
+	{
+		id: "swap_land",
+		name: "换地卡",
+		emoji: "🔄",
+		color: "#0d9488",
+		accent: "#ccfbf1",
+		theme: "neutral",
+		description: "风水轮流转，换块地试试。",
+		effectText: "获得道具卡：用自己一块地皮交换对手的一块地皮，已加入手牌",
+		weight: 7,
+		kind: "item",
+		itemId: "swap_land",
+	},
+	{
+		id: "buy_land",
+		name: "购地卡",
+		emoji: "🏷️",
+		color: "#d97706",
+		accent: "#fef3c7",
+		theme: "neutral",
+		description: "强行收购，价高者得。",
+		effectText: "获得道具卡：按地价强制购买对手的一块地皮，已加入手牌",
+		weight: 7,
+		kind: "item",
+		itemId: "buy_land",
+	},
+	{
+		id: "snatch_card",
+		name: "抢夺卡",
+		emoji: "🫳",
+		color: "#7c3aed",
+		accent: "#ede9fe",
+		theme: "neutral",
+		description: "看上的东西，直接抢！",
+		effectText: "获得道具卡：抢夺对手一张道具卡或 800×通胀倍率现金，已加入手牌",
+		weight: 7,
+		kind: "item",
+		itemId: "snatch_card",
+	},
 ];
 
 export const FORTUNE_ITEMS: FortuneItemDef[] = [
@@ -281,6 +381,56 @@ export const FORTUNE_ITEMS: FortuneItemDef[] = [
 		accent: "#e5e7eb",
 		description: "滴答滴答……",
 		effectText: "选择一名对手放置定时炸弹，3 回合后爆炸损失 1500 × 通胀倍率（可用拆除卡/机器娃娃拆除）",
+		targetType: "player",
+	},
+	{
+		itemId: "angel_card",
+		name: "天使卡",
+		emoji: "👼",
+		color: "#38bdf8",
+		accent: "#e0f2fe",
+		description: "天使降临，庇佑平安。",
+		effectText: "选择一名玩家（含自己）：获得 3 回合「天使庇佑」，付钱减半（含过路费）",
+		targetType: "anyPlayer",
+	},
+	{
+		itemId: "demon_card",
+		name: "恶魔卡",
+		emoji: "😈",
+		color: "#b91c1c",
+		accent: "#fee2e2",
+		description: "恶魔附身，厄运不断。",
+		effectText: "选择一名对手：恶魔缠身 3 回合，所有支出翻倍",
+		targetType: "player",
+	},
+	{
+		itemId: "swap_land",
+		name: "换地卡",
+		emoji: "🔄",
+		color: "#0d9488",
+		accent: "#ccfbf1",
+		description: "风水轮流转，换块地试试。",
+		effectText: "选择对手的一块地皮：用自己价值最接近的一块地皮与之交换（房屋等级一并交换，自己需有地皮）",
+		targetType: "property",
+	},
+	{
+		itemId: "buy_land",
+		name: "购地卡",
+		emoji: "🏷️",
+		color: "#d97706",
+		accent: "#fef3c7",
+		description: "强行收购，价高者得。",
+		effectText: "选择对手的一块地皮：按「地价 + 已建房屋投入」支付现金强制购买（现金需足够）",
+		targetType: "property",
+	},
+	{
+		itemId: "snatch_card",
+		name: "抢夺卡",
+		emoji: "🫳",
+		color: "#7c3aed",
+		accent: "#ede9fe",
+		description: "看上的东西，直接抢！",
+		effectText: "选择一名对手：随机抢走其一张道具卡；对方无道具卡或自己手牌已满时，抢夺 800 × 通胀倍率 现金",
 		targetType: "player",
 	},
 ];

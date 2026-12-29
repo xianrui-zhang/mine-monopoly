@@ -4,6 +4,7 @@ import { useUtil } from "@src/store";
 import { useGameData } from "@src/store/game";
 import { getCurrentClientPlayerId } from "@src/store/local-party";
 import { TargetSelectType, type FortuneItemInfo } from "@mine-monopoly/types";
+import { FPMessage } from "@mine-monopoly/ui";
 import { showTargetSelector } from "@src/components/common/target-seletor";
 import { useMonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
 
@@ -46,6 +47,47 @@ function handleItemClick(item: FortuneItemInfo) {
 			title: `使用道具: “${item.name}”`,
 			confirmText: "使用",
 			cancelText: "取消",
+		})
+			.then((target) => {
+				if (target && target.length > 0) {
+					sendUse(item, Array.from(toRaw(target))[0]);
+				}
+			})
+			.catch(() => {});
+		return;
+	}
+	if (item.targetType === "anyPlayer") {
+		showTargetSelector(TargetSelectType.ToPlayer, {
+			title: `使用道具: “${item.name}”`,
+			confirmText: "使用",
+			cancelText: "取消",
+		})
+			.then((target) => {
+				if (target && target.length > 0) {
+					sendUse(item, Array.from(toRaw(target))[0]);
+				}
+			})
+			.catch(() => {});
+		return;
+	}
+	if (item.targetType === "property") {
+		const myId = me.value?.id;
+		const opponentPropertyIds = gameInfoStore.properties
+			.filter((p) => p.owner && p.owner.userId !== myId)
+			.map((p) => p.id);
+		if (opponentPropertyIds.length === 0) {
+			FPMessage({ type: "info", message: "当前没有对手的地皮可选择" });
+			return;
+		}
+		if (item.itemId === "swap_land" && (!me.value?.properties || me.value.properties.length === 0)) {
+			FPMessage({ type: "warning", message: "你还没有地皮，无法使用换地卡" });
+			return;
+		}
+		showTargetSelector(TargetSelectType.ToProperty, {
+			title: `使用道具: “${item.name}”`,
+			confirmText: "使用",
+			cancelText: "取消",
+			filterIds: opponentPropertyIds,
 		})
 			.then((target) => {
 				if (target && target.length > 0) {

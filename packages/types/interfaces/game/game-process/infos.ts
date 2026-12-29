@@ -123,8 +123,8 @@ export interface DeityEffectInfo {
 	tags: string[];
 }
 
-/** 道具卡目标类型：无目标 / 选择对手 / 选择骰子点数 */
-export type FortuneItemTargetType = "none" | "player" | "dice";
+/** 道具卡目标类型：无目标 / 选择对手 / 选择任意玩家（含自己） / 选择骰子点数 / 选择地皮 */
+export type FortuneItemTargetType = "none" | "player" | "anyPlayer" | "dice" | "property";
 
 /** 手牌道具卡信息 */
 export interface FortuneItemInfo {
