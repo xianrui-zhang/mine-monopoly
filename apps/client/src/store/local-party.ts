@@ -15,6 +15,7 @@ export const useLocalParty = defineStore("local-party", {
 		/** 正等待交接确认的真人 ID。 */
 		handoffPlayerId: "",
 		handoffVisible: false,
+		transitionPaused: false,
 		/** 是否有等待交接后投递的交互弹窗（对话类消息被切换到目标玩家时置位）。 */
 		hasPendingInteraction: false,
 		/** 进行中的交互弹窗：timeoutId -> 弹窗目标玩家 ID。 */
@@ -35,6 +36,7 @@ export const useLocalParty = defineStore("local-party", {
 			this.currentTurnPlayerId = "";
 			this.handoffPlayerId = "";
 			this.handoffVisible = false;
+			this.transitionPaused = false;
 			this.hasPendingInteraction = false;
 			this.dialogTimeoutOwners = {};
 		},
@@ -80,6 +82,7 @@ export const useLocalParty = defineStore("local-party", {
 			this.currentTurnPlayerId = "";
 			this.handoffPlayerId = "";
 			this.handoffVisible = false;
+			this.transitionPaused = false;
 			this.hasPendingInteraction = false;
 			this.dialogTimeoutOwners = {};
 		},

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoomInfo } from "@src/store";
+import { useEduQuiz } from "@src/store/edu-quiz";
 
 const GUIDE_SEEN_KEY = "mm_kids_guide_seen_v1";
 const roomInfoStore = useRoomInfo();
+const quizStore = useEduQuiz();
 const visible = ref(false);
 
 const targetMoney = computed(() => {
@@ -17,6 +19,14 @@ try {
 } catch {
 	visible.value = true;
 }
+
+watch(visible, (value) => {
+	quizStore.guideVisible = value;
+}, { immediate: true, flush: "sync" });
+
+onBeforeUnmount(() => {
+	quizStore.guideVisible = false;
+});
 
 function handleClose() {
 	visible.value = false;

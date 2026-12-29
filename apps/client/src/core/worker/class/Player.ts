@@ -60,8 +60,12 @@ export class Player implements IPlayer {
 	public bomb: PlayerBombInfo | null = null;
 	/** 遥控骰子设置的本次掷骰总点数（仅当前回合有效） */
 	public remoteDiceTotal: number | null = null;
-	/** 答题连续答对次数（连对 3 题触发「学霸时间」额外奖励） */
+	/** 当前连续答对次数，答错或超时归零；累计进步单独保留 */
 	public quizStreak = 0;
+	/** 本局累计答对题数（含认真订正，永不清零） */
+	public quizCorrectTotal = 0;
+	/** 本局最长连续答对记录 */
+	public quizBestStreak = 0;
 	/** @deprecated 仅用于旧 effectCode、旧存档和线性地图兼容；图移动以 positionMapItemId 为准。 */
 	public positionIndex: number;
 	/** 玩家当前位置的唯一运行时真相。 */
@@ -691,6 +695,8 @@ export class Player implements IPlayer {
 		if (this.bomb === undefined) this.bomb = null;
 		if (this.remoteDiceTotal === undefined) this.remoteDiceTotal = null;
 		if (typeof this.quizStreak !== "number") this.quizStreak = 0;
+		if (typeof this.quizCorrectTotal !== "number") this.quizCorrectTotal = 0;
+		if (typeof this.quizBestStreak !== "number") this.quizBestStreak = 0;
 		this.syncDeityBuffs();
 		this.syncBombBuff();
 	}

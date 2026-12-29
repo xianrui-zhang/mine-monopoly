@@ -62,7 +62,7 @@ import KidsStartGuide from "./components/kids-start-guide.vue";
 
 	// 暂停弹窗可见性：只读投影 gamePaused，禁止通过关闭按钮/遮罩点击关闭（只能点"继续游戏"）
 	const pauseDialogVisible = computed({
-		get: () => utilStore.gamePaused,
+		get: () => utilStore.gamePaused && !localPartyStore.transitionPaused,
 		set: () => {},
 	});
 

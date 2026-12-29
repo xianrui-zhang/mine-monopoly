@@ -5,6 +5,7 @@ import { UISchema, FormSchema } from "@mine-monopoly/types";
 import UiRenderer from "../ui-renderer/ui-renderer.vue";
 import CustomForm from "../custom-form/index.vue";
 import { useGameData } from "@src/store/game";
+import { useUtil } from "@src/store";
 import { parseRichText } from "@mine-monopoly/utils";
 
 export interface Props {
@@ -16,6 +17,7 @@ export interface Props {
 	showCancel?: boolean;
 	/** 超时时间（秒）：在弹窗内展示倒计时，帮助小朋友把握时间 */
 	timeoutSeconds?: number;
+	timeoutId?: string;
 	/** 超时结果说明 */
 	timeoutHint?: string;
 }
@@ -27,10 +29,16 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const mountedAt = Date.now();
+const utilStore = useUtil();
 const now = ref(Date.now());
 let countdownTimer: number | undefined;
 const remainingSeconds = computed(() => {
 	if (!props.timeoutSeconds || props.timeoutSeconds <= 0) return null;
+	if (props.timeoutId) {
+		return utilStore.waitingFor.timeoutId === props.timeoutId
+			? Math.max(0, Math.min(props.timeoutSeconds, utilStore.waitingFor.remainingTime))
+			: props.timeoutSeconds;
+	}
 	return Math.max(0, Math.ceil(props.timeoutSeconds - (now.value - mountedAt) / 1000));
 });
 onMounted(() => {

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref } from "vue";
+import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { faBookOpen } from "@fortawesome/free-solid-svg-icons";
 import { useUserInfo } from "@src/store";
+import WrongBookDialog from "@src/components/common/wrong-book-dialog.vue";
 import HeroTitle from "@src/components/hero-title";
 import router from "@src/router";
 
@@ -16,6 +19,7 @@ const savedGuest = readGuest();
 const username = ref(typeof savedGuest.username === "string" ? savedGuest.username : "");
 const creating = ref(false);
 const error = ref("");
+const wrongBookVisible = ref(false);
 
 async function createParty() {
 	const name = username.value.trim();
@@ -71,7 +75,11 @@ async function createParty() {
 				<button type="submit" :disabled="creating">{{ creating ? "正在创建派对…" : "开始本地派对" }}</button>
 				<p v-if="error" class="guest-error" role="alert">{{ error }}</p>
 			</form>
+			<button type="button" class="wrong-book-entry btn-small" @click="wrongBookVisible = true">
+				<FontAwesomeIcon :icon="faBookOpen" /> 错题本
+			</button>
 		</section>
+		<WrongBookDialog v-model:visible="wrongBookVisible" />
 	</div>
 </template>
 
@@ -97,5 +105,6 @@ async function createParty() {
 	input, button { min-height: 3rem; font-size: 1.2rem; }
 	input { padding: 0.5rem; }
 	.guest-error { margin: 0; }
+	.wrong-book-entry { width: 100%; margin-top: 0.75rem; }
 }
 </style>

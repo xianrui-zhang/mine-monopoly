@@ -4,13 +4,7 @@ import playerCard from "./player-card.vue";
 import { useRouter } from "vue-router";
 import { useGameData } from "@src/store/game";
 import { useEduQuiz } from "@src/store/edu-quiz";
-import {
-	clearWrongBook,
-	loadWrongBook,
-	removeWrongQuestion,
-	type WrongQuestionRecord,
-} from "@src/utils/edu/wrong-book";
-import { gradeLabel, volumeLabel } from "@src/utils/edu/mybank";
+import WrongBookDialog from "@src/components/common/wrong-book-dialog.vue";
 import type { PlayerInfo } from "@mine-monopoly/types";
 import FpDialog from "@src/components/utils/fp-dialog/fp-dialog.vue";
 
@@ -31,7 +25,7 @@ const playerListSorted = computed(() => {
 	return [...gameData.players].sort((playerA, playerB) => playerB.money - playerA.money);
 });
 
-/** 本局学习小报告 */
+/** 本局学习小报告（儿童端突出进步：累计答对 / 最长连对 / 错题掌握） */
 const quizStats = computed(() => quizStore.stats);
 const accuracy = computed(() => {
 	const { asked, correct } = quizStats.value;
@@ -39,36 +33,15 @@ const accuracy = computed(() => {
 	return Math.round((correct / asked) * 100);
 });
 const sessionWrongCount = computed(() => Math.max(0, quizStats.value.asked - quizStats.value.correct));
-
-/** 错题本（本地保存，跨对局累积） */
-const wrongBook = ref<WrongQuestionRecord[]>([]);
-const wrongBookVisible = ref(false);
-function refreshWrongBook() {
-	wrongBook.value = loadWrongBook();
-}
-watch(
-	() => isGameOver.value,
-	(open) => {
-		if (open) refreshWrongBook();
-	},
+const totalCorrect = computed(() =>
+	(gameData.players || []).reduce((sum, player) => sum + (player.quizCorrectTotal || 0), 0),
 );
-function openWrongBook() {
-	refreshWrongBook();
-	wrongBookVisible.value = true;
-}
-function handleRemoveWrong(id: string) {
-	removeWrongQuestion(id);
-	refreshWrongBook();
-}
-function handleClearWrongBook() {
-	clearWrongBook();
-	refreshWrongBook();
-}
+const bestStreak = computed(() =>
+	(gameData.players || []).reduce((max, player) => Math.max(max, player.quizBestStreak || 0), 0),
+);
 
-function wrongSubjectLabel(record: WrongQuestionRecord): string {
-	const parts = [record.subjectLabel, gradeLabel(record.grade), volumeLabel(record.volume as any)].filter(Boolean);
-	return parts.join(" · ");
-}
+/** 错题本弹窗（独立组件，大厅也能打开） */
+const wrongBookVisible = ref(false);
 
 function rankClass(index: number) {
 	if (index === 0) return "rank-gold";
@@ -109,81 +82,35 @@ function toRoomList() {
 			<div class="learning-report">
 				<div class="report-title">📚 本局学习小报告</div>
 				<div class="report-stats">
+					<div class="report-stat is-good">
+						<span class="stat-num">{{ totalCorrect }}</span>
+						<span class="stat-label">累计答对</span>
+					</div>
+					<div class="report-stat is-rate">
+						<span class="stat-num">{{ bestStreak }}</span>
+						<span class="stat-label">最长连对</span>
+					</div>
 					<div class="report-stat">
 						<span class="stat-num">{{ quizStats.asked }}</span>
 						<span class="stat-label">答题数</span>
 					</div>
-					<div class="report-stat is-good">
-						<span class="stat-num">{{ quizStats.correct }}</span>
-						<span class="stat-label">答对</span>
-					</div>
-					<div class="report-stat is-rate">
+					<div class="report-stat">
 						<span class="stat-num">{{ accuracy }}%</span>
 						<span class="stat-label">正确率</span>
 					</div>
-					<div class="report-stat is-bad">
-						<span class="stat-num">{{ sessionWrongCount }}</span>
-						<span class="stat-label">本局错题</span>
-					</div>
 				</div>
 				<div class="report-actions">
-					<button type="button" class="wrong-book-btn" @click="openWrongBook">
-						📕 查看错题本<template v-if="wrongBook.length > 0">（{{ wrongBook.length }} 题）</template>
+					<button type="button" class="wrong-book-btn" @click="wrongBookVisible = true">
+						📕 查看错题本
 					</button>
-					<span class="report-tip">复习错题，下次答对还能拿奖励哦～</span>
+					<span class="report-tip">去错题本练一题，答对就标记「已掌握」！</span>
 				</div>
 			</div>
 		</div>
 	</FpDialog>
 
-	<!-- 错题本弹窗：展示题干、你选的答案、正确答案与解析 -->
-	<FpDialog
-		v-model:visible="wrongBookVisible"
-		:style="{ width: '44rem', maxWidth: '94vw' }"
-		confirm-text="关闭"
-		@submit="wrongBookVisible = false"
-	>
-		<template #title>
-			<span class="dialog-title">📕 错题本</span>
-		</template>
-		<div class="wrong-book">
-			<div class="wrong-book-head">
-				<span v-if="wrongBook.length > 0">共 {{ wrongBook.length }} 道错题，读一读解析，下次就会啦～</span>
-				<span v-else>太棒了！错题本空空的～</span>
-				<button
-					v-if="wrongBook.length > 0"
-					type="button"
-					class="wrong-clear-btn"
-					@click="handleClearWrongBook"
-				>
-					清空
-				</button>
-			</div>
-			<div v-if="wrongBook.length > 0" class="wrong-list">
-				<div class="wrong-item" v-for="record in wrongBook" :key="record.id">
-					<div class="wrong-item-head">
-						<span class="wrong-tag">{{ wrongSubjectLabel(record) || "错题" }}</span>
-						<span class="wrong-count">答错 {{ record.wrongCount }} 次</span>
-					</div>
-					<div v-if="record.passage" class="wrong-passage">{{ record.passage }}</div>
-					<div class="wrong-text">{{ record.text }}</div>
-					<div class="wrong-row">
-						<span class="wrong-row-label">你选了</span>
-						<span class="wrong-mine">{{ record.selected || "（未作答）" }}</span>
-					</div>
-					<div class="wrong-row">
-						<span class="wrong-row-label">正确答案</span>
-						<span class="wrong-answer">{{ record.answer }}</span>
-					</div>
-					<div v-if="record.kp" class="wrong-kp">📌 知识点：{{ record.kp }}</div>
-					<div v-if="record.tip" class="wrong-tip">💡 {{ record.tip }}</div>
-					<button type="button" class="wrong-done-btn" @click="handleRemoveWrong(record.id)">
-						✅ 我记住啦，移出错题本
-					</button>
-				</div>
-			</div>
-		</div>
-	</FpDialog>
+	<!-- 错题本：待复习 / 已掌握 / 变式练习 / 家长数据 -->
+	<WrongBookDialog v-model:visible="wrongBookVisible" />
 </template>
 
 <style lang="scss" scoped>
@@ -290,9 +217,6 @@ function toRoomList() {
 	&.is-rate .stat-num {
 		color: #1d4ed8;
 	}
-	&.is-bad .stat-num {
-		color: #b91c1c;
-	}
 }
 
 .report-actions {
@@ -323,152 +247,5 @@ function toRoomList() {
 .report-tip {
 	font-size: 0.85rem;
 	color: #8a6a3a;
-}
-
-.wrong-book {
-	display: flex;
-	flex-direction: column;
-	gap: 0.55rem;
-	min-width: min(36rem, 82vw);
-}
-
-.wrong-book-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.5rem;
-	font-size: 0.95rem;
-	font-weight: 600;
-	color: #6b4e1f;
-}
-
-.wrong-clear-btn {
-	border: 0.08rem solid #fca5a5;
-	background: #fff;
-	color: #b91c1c;
-	border-radius: 0.45rem;
-	font-size: 0.82rem;
-	padding: 0.25rem 0.6rem;
-	cursor: pointer;
-	flex-shrink: 0;
-}
-
-.wrong-list {
-	display: flex;
-	flex-direction: column;
-	gap: 0.55rem;
-	max-height: 52vh;
-	overflow-y: auto;
-	padding-right: 0.15rem;
-}
-
-.wrong-item {
-	display: flex;
-	flex-direction: column;
-	gap: 0.3rem;
-	border-radius: 0.7rem;
-	background: #ffffff;
-	border: 0.08rem solid #fecaca;
-	padding: 0.55rem 0.65rem;
-
-	.wrong-item-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.4rem;
-	}
-
-	.wrong-tag {
-		font-size: 0.78rem;
-		font-weight: 700;
-		color: #92400e;
-		background: #fef3c7;
-		border-radius: 999px;
-		padding: 0.08rem 0.5rem;
-	}
-
-	.wrong-count {
-		font-size: 0.78rem;
-		color: #b91c1c;
-	}
-
-	.wrong-passage {
-		font-size: 0.85rem;
-		color: #6b7280;
-		background: #f8fafc;
-		border-left: 0.15rem solid #cbd5e1;
-		border-radius: 0.3rem;
-		padding: 0.25rem 0.4rem;
-		max-height: 4.5rem;
-		overflow-y: auto;
-		white-space: pre-wrap;
-	}
-
-	.wrong-text {
-		font-size: 1.02rem;
-		font-weight: 700;
-		color: #1f2937;
-		line-height: 1.45;
-		white-space: pre-wrap;
-	}
-
-	.wrong-row {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-	}
-
-	.wrong-row-label {
-		font-size: 0.8rem;
-		font-weight: 700;
-		color: #4b5563;
-		background: #f3f4f6;
-		border-radius: 0.4rem;
-		padding: 0.08rem 0.42rem;
-	}
-
-	.wrong-mine {
-		font-size: 0.95rem;
-		font-weight: 700;
-		color: #b91c1c;
-		text-decoration: line-through;
-	}
-
-	.wrong-answer {
-		font-size: 1.05rem;
-		font-weight: 800;
-		color: #15803d;
-	}
-
-	.wrong-kp {
-		font-size: 0.88rem;
-		font-weight: 600;
-		color: #1d4ed8;
-	}
-
-	.wrong-tip {
-		font-size: 0.9rem;
-		color: #4b5563;
-		line-height: 1.45;
-		white-space: pre-wrap;
-	}
-
-	.wrong-done-btn {
-		align-self: flex-start;
-		border: none;
-		border-radius: 0.5rem;
-		background: #dcfce7;
-		color: #15803d;
-		font-size: 0.86rem;
-		font-weight: 700;
-		padding: 0.35rem 0.7rem;
-		cursor: pointer;
-		transition: filter 0.15s ease;
-
-		&:hover {
-			filter: brightness(0.96);
-		}
-	}
 }
 </style>

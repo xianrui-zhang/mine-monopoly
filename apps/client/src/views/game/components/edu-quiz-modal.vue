@@ -3,15 +3,17 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { FPMessage } from "@mine-monopoly/ui";
 import { GameEventType } from "@mine-monopoly/types";
 import { useEduQuiz } from "@src/store/edu-quiz";
-import { useRoomInfo } from "@src/store";
+import { useRoomInfo, useUtil } from "@src/store";
 import { useGameData } from "@src/store/game";
+import { useLocalParty } from "@src/store/local-party";
 import { useMonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
 import useEventBus from "@src/utils/event-bus";
-import { configLabel, gradeLabel, volumeLabel } from "@src/utils/edu/mybank";
+import { configLabel, gradeLabel, recordQuizAnswer, volumeLabel } from "@src/utils/edu/mybank";
 
 const quizStore = useEduQuiz();
 const active = computed(() => quizStore.active);
 const question = computed(() => quizStore.active?.question || null);
+const localPartyStore = useLocalParty();
 const scopeLabel = computed(() =>
 	question.value
 		? `${question.value.subjectLabel} · ${gradeLabel(question.value.grade)} · ${volumeLabel(question.value.volume)}`
@@ -19,6 +21,11 @@ const scopeLabel = computed(() =>
 );
 const gameDataStore = useGameData();
 const roomInfoStore = useRoomInfo();
+const utilStore = useUtil();
+const availableCardCount = computed(() => {
+	const player = gameDataStore.players.find((player) => player.id === active.value?.playerId);
+	return (player?.fortuneItems?.length || 0) + (player?.chanceCards?.length || 0);
+});
 /** 当前答题玩家昵称，避免小朋友不知道轮到谁答题 */
 const playerName = computed(() => {
 	const playerId = active.value?.playerId;
@@ -28,13 +35,13 @@ const playerName = computed(() => {
 	return roomInfoStore.userList.find((user) => user.userId === playerId)?.username || "";
 });
 /** 答题倒计时：在弹窗内显示剩余秒数，超时按答错处理 */
-const now = ref(Date.now());
-let countdownTimer: number | undefined;
 const remainingSeconds = computed(() => {
 	const current = active.value;
-	if (!current || current.resolved) return null;
+	if (!current || current.resolved || !current.ackedVisible) return null;
 	const total = current.timeoutSeconds || 45;
-	return Math.max(0, Math.ceil(total - (now.value - current.startedAt) / 1000));
+	return utilStore.waitingFor.timeoutId === current.timeoutId
+		? Math.max(0, Math.min(total, utilStore.waitingFor.remainingTime))
+		: total;
 });
 
 /** 答错后的醒目结果弹窗：先在题面短暂展示正确选项，再切换为大号提示，需玩家点击确认 */
@@ -53,6 +60,12 @@ const currentStreak = computed(() => {
 	if (!playerId) return 0;
 	return gameDataStore.players.find((player) => player.id === playerId)?.quizStreak || 0;
 });
+/** 当前答题玩家本局累计答对数（含认真订正，永不清零） */
+const currentCorrectTotal = computed(() => {
+	const playerId = active.value?.playerId;
+	if (!playerId) return 0;
+	return gameDataStore.players.find((player) => player.id === playerId)?.quizCorrectTotal || 0;
+});
 
 // 新的答题请求或弹窗关闭时复位错误弹窗状态
 watch(
@@ -63,6 +76,28 @@ watch(
 	},
 );
 
+/**
+ * 题目可见确认：本地派对确认交接后（或非本地派对弹窗出现后）才向 Worker 发送 QuizAck，
+ * Worker 收到后才开始答题倒计时——停留在交接/引导页的时间不会挤占答题时间。
+ */
+function ackVisibleIfNeeded() {
+	const current = quizStore.active;
+	if (!current || current.resolved || current.ackedVisible) return;
+	if (quizStore.guideVisible || utilStore.gamePaused) return;
+	if (localPartyStore.isActive && localPartyStore.handoffVisible) return;
+	if (!quizStore.markVisible(current.timeoutId)) return;
+	try {
+		useMonopolyClient().ackQuizVisible(current.timeoutId);
+	} catch (error) {
+		console.warn("[EduQuiz] 确认题目可见失败", error);
+	}
+}
+watch(
+	[() => quizStore.active?.timeoutId ?? null, () => localPartyStore.handoffVisible, () => quizStore.guideVisible, () => utilStore.gamePaused],
+	() => ackVisibleIfNeeded(),
+	{ immediate: true, flush: "post" },
+);
+
 let closeTimer: number | undefined;
 
 function clearCloseTimer() {
@@ -70,14 +105,6 @@ function clearCloseTimer() {
 		window.clearTimeout(closeTimer);
 		closeTimer = undefined;
 	}
-}
-
-function scheduleClose(delay: number) {
-	clearCloseTimer();
-	closeTimer = window.setTimeout(() => {
-		closeTimer = undefined;
-		quizStore.close();
-	}, delay);
 }
 
 function optionClass(index: number) {
@@ -106,8 +133,6 @@ function handleSelect(index: number) {
 	clearCloseTimer();
 	if (result.correct) {
 		submitAnswer(true);
-		// 答对后可点「去掷骰子」直接掷骰，不点时稍后自动关闭弹窗、回到棋盘自行操作
-		scheduleClose(4000);
 		return;
 	}
 	// 答错：先让选项的对错颜色停留片刻，再弹出醒目的大号错误弹窗；
@@ -152,8 +177,12 @@ function handleSkip() {
 function handleTimeOut(payload?: { timeoutId?: string }) {
 	const current = quizStore.active;
 	if (!current) return;
-	if (payload?.timeoutId && current.timeoutId && payload.timeoutId !== current.timeoutId) return;
+	if (payload?.timeoutId !== current.timeoutId) return;
 	clearCloseTimer();
+	// 超时单独记录为「未作答」（mode=timeout），与答错区分，保证学习统计完整
+	if (!current.resolved && current.question) {
+		recordQuizAnswer(current.question, false, (Date.now() - current.startedAt) / 1000, "timeout");
+	}
 	quizStore.close();
 	FPMessage({ type: "warning", message: "答题超时，本回合直接跳过" });
 }
@@ -167,6 +196,11 @@ function handleRoundTurn() {
 function handleClickedCorrect() {
 	clearCloseTimer();
 	quizStore.close();
+}
+
+function handleRollDice() {
+	clearCloseTimer();
+	quizStore.close();
 	try {
 		useMonopolyClient().rollDice();
 	} catch (error) {
@@ -178,14 +212,10 @@ onMounted(() => {
 	const eventBus = useEventBus();
 	eventBus.on(GameEventType.TimeOut, handleTimeOut);
 	eventBus.on("round-turn", handleRoundTurn);
-	countdownTimer = window.setInterval(() => {
-		now.value = Date.now();
-	}, 250);
 });
 
 onBeforeUnmount(() => {
 	clearCloseTimer();
-	if (countdownTimer !== undefined) window.clearInterval(countdownTimer);
 	const eventBus = useEventBus();
 	eventBus.remove(GameEventType.TimeOut, handleTimeOut);
 	eventBus.remove("round-turn", handleRoundTurn);
@@ -194,7 +224,7 @@ onBeforeUnmount(() => {
 
 <template>
 	<teleport to="body">
-		<div v-if="active" class="edu-quiz-overlay" role="dialog" aria-modal="true" aria-label="我的题库答题">
+		<div v-if="active && !utilStore.gamePaused" class="edu-quiz-overlay" role="dialog" aria-modal="true" aria-label="我的题库答题">
 			<!-- 答错结果弹窗：大号醒目提示，需玩家点击确认后才轮到下一位 -->
 			<div
 				v-if="active.resolved && active.correct === false && wrongDialogVisible"
@@ -247,12 +277,12 @@ onBeforeUnmount(() => {
 				</div>
 
 				<div v-if="active.attempt === 2" class="edu-quiz-reward is-retry">
-					<span>🔄 再答一题答对，就能继续掷骰子（翻盘题不发金币奖励哦）</span>
+					<span>🔄 认真订正：答对 +50 元订正奖励，同样计入进步！</span>
 				</div>
 				<div v-else class="edu-quiz-reward">
 					<span>🎁 答对 +100 元</span>
-					<span>🌟 连对 3 题再奖 500 元</span>
-					<span v-if="currentStreak > 0" class="edu-quiz-reward-streak">🔥 已连对 {{ currentStreak }} 题</span>
+					<span>🌟 每答对 3 题奖 500 元</span>
+					<span class="edu-quiz-reward-streak">⭐ 已答对 {{ currentCorrectTotal }} 题</span>
 				</div>
 
 				<template v-if="question">
@@ -276,9 +306,16 @@ onBeforeUnmount(() => {
 					</div>
 					<div v-if="active.resolved" class="edu-quiz-feedback" :class="active.correct ? 'is-ok' : 'is-bad'">
 						<template v-if="active.correct">
-							{{ active.attempt === 2 ? "🔄 翻盘成功！现在可以掷骰子了" : "✅ 回答正确！+100 元答题奖励已到账，可以掷骰子了" }}
-							<button type="button" class="edu-feedback-btn" @click="handleClickedCorrect">去掷骰子</button>
-							<div class="edu-quiz-ok-tip">也可以先点左下角的道具卡，再掷骰子哦</div>
+							{{ active.attempt === 2 ? "🔄 认真订正成功！+50 元订正奖励已到账，可以掷骰子了" : "✅ 回答正确！+100 元已到账（累计答对 " + currentCorrectTotal + " 题），可以掷骰子了" }}
+							<div v-if="availableCardCount > 0" class="edu-pre-roll-question">
+								你有 {{ availableCardCount }} 张道具卡 / 机会卡，要先使用吗？
+							</div>
+							<div class="edu-pre-roll-actions">
+								<button v-if="availableCardCount > 0" type="button" class="edu-feedback-btn" @click="handleClickedCorrect">先用卡</button>
+								<button type="button" class="edu-feedback-btn" @click="handleRollDice">
+									{{ availableCardCount > 0 ? "不用卡，掷骰子" : "掷骰子" }}
+								</button>
+							</div>
 						</template>
 						<template v-else>
 							❌ 回答错误，正确答案：{{ question.answer }}
@@ -594,6 +631,26 @@ onBeforeUnmount(() => {
 	color: #b91c1c;
 	font-size: 0.95rem;
 	margin-bottom: 0.6rem;
+}
+
+.edu-pre-roll-question {
+	margin-top: 0.5rem;
+	font-size: max(1rem, 16px);
+}
+
+.edu-pre-roll-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+
+	.edu-feedback-btn {
+		flex: 1 1 144px;
+		min-width: 0;
+		min-height: max(3.6rem, 44px);
+		margin: 0;
+		font-size: max(1.2rem, 16px);
+	}
 }
 
 .edu-wrong-card {

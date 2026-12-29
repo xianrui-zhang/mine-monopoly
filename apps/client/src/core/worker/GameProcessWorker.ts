@@ -568,11 +568,15 @@ export class GameProcess implements IGameProcess {
 	private currentRoundDiceRolledPlayerId: string | null = null;
 	/** 答题等待超时（毫秒），不短于 45 秒，避免和回合操作倒计时互相干扰 */
 	private static readonly QUIZ_TIMEOUT_MS = 45000;
+	/** 等待客户端确认「题目可见」的超时（毫秒）：交接/引导期间不消耗答题时间，最长等 60 秒 */
+	private static readonly QUIZ_ACK_TIMEOUT_MS = 60000;
 	/** 儿童向最小回合思考时间（毫秒）：无论地图默认值多少，都给至少 30 秒 */
 	private static readonly MIN_TURN_TIMEOUT_MS = 30000;
 	/** 答对一题的答题奖励（元） */
 	private static readonly QUIZ_REWARD_MONEY = 100;
-	/** 连对几题触发「学霸时间」 */
+	/** 认真订正（翻盘答对）的订正奖励（元） */
+	private static readonly QUIZ_RETRY_REWARD_MONEY = 50;
+	/** 每答对几题触发「学霸时间」 */
 	private static readonly QUIZ_STREAK_TARGET = 3;
 	/** 学霸时间额外奖励（元） */
 	private static readonly QUIZ_STREAK_BONUS = 500;
@@ -2866,8 +2870,13 @@ export class GameProcess implements IGameProcess {
 			});
 		}
 
-		// 掷骰前答题门禁：答对才能掷骰，答错/超时则本回合直接跳过
+		// 点击掷骰后才触发答题门禁；答错/超时则本回合直接跳过
 		if (operationType === OperateType.RollDice) {
+			const gate = this.quizGate;
+			if (gate?.playerId !== playerId || gate.status !== "passed") {
+				this.setCurrentEventName(`等待${player?.name || "玩家"}点击骰子答题`);
+				await operationListener.onceAsync(playerId, operationType);
+			}
 			const passed = await this.requireQuizPassed(playerId);
 			if (!passed) {
 				this.quizSkipDicePlayerId = playerId;
@@ -2881,6 +2890,14 @@ export class GameProcess implements IGameProcess {
 				const passed = await gate.promise;
 				if (!passed) return undefined as PlayerOperationResult[T];
 			}
+		}
+
+		if (
+			(operationType === OperateType.RollDice || operationType === OperateType.UseChanceCard) &&
+			this.currentRoundDiceRolledPlayerId !== playerId
+		) {
+			this.setCurrentEventName(`等待${player?.name || "玩家"}使用道具或掷骰子`);
+			return await operationListener.onceAsync(playerId, operationType);
 		}
 
 		// 真实玩家，使用带超时的方法
@@ -2917,7 +2934,7 @@ export class GameProcess implements IGameProcess {
 			gate.promise = (async () => {
 				const playerLink = this.createGameLinkItem(GameLinkItem.Player, player.id);
 				let passed = false;
-				// 每题限时 45 秒；答错时提供 1 次「再答一题」翻盘机会（答对可继续掷骰，但不再发金币奖励）
+				// 每题限时 45 秒；答错时提供 1 次「再答一题」翻盘机会，答对获得订正奖励并继续掷骰
 				for (let attempt = 1; attempt <= 2; attempt++) {
 					this.setCurrentEventName(`等待${player.name}${attempt === 2 ? "翻盘答题" : "答题"}`);
 					const timeoutId = randomString(16);
@@ -2927,6 +2944,9 @@ export class GameProcess implements IGameProcess {
 						source: SocketMsgSource.Server,
 						data: { playerId, timeoutId, timeoutSeconds: Math.ceil(timeout / 1000), attempt },
 					});
+					// 先等客户端确认「题目可见」（交接/引导期间不消耗答题时间），再启动答题倒计时
+					await this.waitForQuizVisible(playerId, timeoutId);
+					await this.waitIfPaused();
 					const result = await operationListener.onceAsyncWithTimeout(playerId, OperateType.QuizResult, {
 						timeout,
 						timeoutId,
@@ -2935,26 +2955,16 @@ export class GameProcess implements IGameProcess {
 					});
 					if (result?.correct === true) {
 						passed = true;
-						if (attempt === 1) {
-							await this.rewardQuizCorrect(player);
-						} else {
-							// 翻盘成功：取消本回合惩罚，不发金币奖励，连对计数重新开始
-							if (player.quizStreak !== 0) player.quizStreak = 0;
-							this.msgNotifyBroadcast("info", `🔄 ${player.name} 再答一题翻盘成功，可以继续掷骰子啦！`);
-							this.gameLogBroadcast(`${playerLink} 再答一题翻盘成功，本回合可以继续掷骰子`);
-							this.gameDataBroadcast();
-						}
+						// 认真订正同样算进步：翻盘答对发订正奖励（半价），并计入累计答对
+						await this.rewardQuizCorrect(player, attempt === 2);
 						break;
 					}
+					player.quizStreak = 0;
+					this.gameDataBroadcast();
 					if (attempt === 1 && result?.retry === true) {
 						// 玩家选择「再答一题」：不跳过回合，立刻出第二题
-						this.gameLogBroadcast(`${playerLink} 第一题答错，选择再答一题翻盘`);
+						this.gameLogBroadcast(`${playerLink} 第一题答错，选择再答一题认真订正`);
 						continue;
-					}
-					// 答错且放弃翻盘 / 超时：重置连对计数
-					if (player.quizStreak !== 0) {
-						player.quizStreak = 0;
-						this.gameDataBroadcast();
 					}
 					break;
 				}
@@ -2971,22 +2981,46 @@ export class GameProcess implements IGameProcess {
 		return gate.promise;
 	}
 
-	/** 第一题答对奖励：+100 元；连续答对 3 题触发「学霸时间」额外 +500 元 */
-	private async rewardQuizCorrect(player: Player): Promise<void> {
+	/**
+	 * 等待客户端确认答题弹窗可见；确认（或超时兜底）后才开始答题倒计时，
+	 * 保证停留在交接/引导页的时间不会挤占答题时间。
+	 */
+	private async waitForQuizVisible(playerId: string, timeoutId: string): Promise<void> {
+		await new Promise<void>((resolve) => {
+			const listener = (data: { timeoutId?: string }) => {
+				if (data?.timeoutId !== timeoutId) return;
+				operationListener.remove(playerId, OperateType.QuizAck, listener);
+				clearTimeout(handle);
+				resolve();
+			};
+			operationListener.on(playerId, OperateType.QuizAck, listener);
+			const handle = setTimeout(() => {
+				operationListener.remove(playerId, OperateType.QuizAck, listener);
+				resolve();
+			}, GameProcess.QUIZ_ACK_TIMEOUT_MS);
+		});
+	}
+
+	/** 答对奖励：首答 +100 元，认真订正（翻盘）+50 元；每答对 3 题触发「学霸时间」额外 +500 元 */
+	private async rewardQuizCorrect(player: Player, isRetry = false): Promise<void> {
 		const playerLink = this.createGameLinkItem(GameLinkItem.Player, player.id);
-		const reward = GameProcess.QUIZ_REWARD_MONEY;
+		const reward = isRetry ? GameProcess.QUIZ_RETRY_REWARD_MONEY : GameProcess.QUIZ_REWARD_MONEY;
 		const target = GameProcess.QUIZ_STREAK_TARGET;
 		const bonus = GameProcess.QUIZ_STREAK_BONUS;
 		player.quizStreak = (player.quizStreak || 0) + 1;
+		player.quizCorrectTotal = (player.quizCorrectTotal || 0) + 1;
+		player.quizBestStreak = Math.max(player.quizBestStreak || 0, player.quizStreak);
 		await player.gain(reward, MoneyTag.CARD);
-		if (player.quizStreak >= target) {
-			player.quizStreak = 0;
+		if (player.quizCorrectTotal % target === 0) {
 			await player.gain(bonus, MoneyTag.CARD);
-			this.msgNotifyBroadcast("success", `🌟 学霸时间！${player.name} 连对 ${target} 题，额外奖励 ${bonus} 元！`);
-			this.gameLogBroadcast(`🌟 ${playerLink} 连对 ${target} 题触发学霸时间，额外获得 ${bonus} 元（含每题答对奖励）`);
+			this.msgNotifyBroadcast("success", `🌟 学霸时间！${player.name} 累计答对 ${player.quizCorrectTotal} 题，额外奖励 ${bonus} 元！`);
+			this.gameLogBroadcast(`🌟 ${playerLink} 累计答对 ${player.quizCorrectTotal} 题触发学霸时间，额外获得 ${bonus} 元`);
+		} else if (isRetry) {
+			this.msgNotifyBroadcast("success", `🔄 ${player.name} 认真订正成功！奖励 ${reward} 元，累计答对 ${player.quizCorrectTotal} 题，可以继续掷骰子啦`);
+			this.gameLogBroadcast(`🔄 ${playerLink} 认真订正成功，获得订正奖励 ${reward} 元（累计答对 ${player.quizCorrectTotal} 题）`);
 		} else {
-			this.msgNotifyBroadcast("success", `🎉 ${player.name} 答对啦！奖励 ${reward} 元（连对 ${player.quizStreak}/${target} 题）`);
-			this.gameLogBroadcast(`🎉 ${playerLink} 答对啦，获得答题奖励 ${reward} 元（连对 ${player.quizStreak}/${target} 题）`);
+			this.msgNotifyBroadcast("success", `🎉 ${player.name} 答对啦！奖励 ${reward} 元（累计答对 ${player.quizCorrectTotal} 题）`);
+			this.gameLogBroadcast(`🎉 ${playerLink} 答对啦，获得答题奖励 ${reward} 元（累计答对 ${player.quizCorrectTotal} 题）`);
 		}
 		this.gameDataBroadcast();
 	}
@@ -4504,7 +4538,7 @@ export class GameProcess implements IGameProcess {
 					label: "收到信息并说一句自然反应",
 					actionType: "acknowledge",
 					description: "理解提示卡内容，给出一句自然聊天发言，不执行额外游戏动作。",
-					summary: `就“${humanSummary}”做出一句即时反应。`,
+					summary: `就"${humanSummary}"做出一句即时反应。`,
 					payload: {
 						title,
 						content: contentSummary,

@@ -13,7 +13,8 @@ import { Room } from "@src/core/monopoly-host/Room";
 import type { LocalPartyPlayer } from "@mine-monopoly/types";
 import type { SaveRecord } from "@src/core/save";
 import { useLocalParty } from "@src/store/local-party";
-import { useUserInfo } from "@src/store";
+import { useUserInfo, useUtil } from "@src/store";
+import { useEduQuiz } from "@src/store/edu-quiz";
 import { useMapData } from "@src/store/game";
 
 const MAX_PLAYERS = 6;
@@ -82,6 +83,9 @@ export class LocalPartySession {
 	/** 上一帧 handoffPlayerId，用于通过 store 订阅识别交接确认。 */
 	private lastHandoffPlayerId = "";
 	private unsubscribeStore: (() => void) | null = null;
+	private unsubscribeQuizStore: (() => void) | null = null;
+	private transitionResumePending = false;
+	private manualPauseRequested = false;
 	private pendingMapLoad:
 		| { resolve: () => void; reject: (reason: Error) => void; timer: number }
 		| null = null;
@@ -99,7 +103,9 @@ export class LocalPartySession {
 				// 交接确认：控制权已转移到 activePlayerId，投递属于该玩家的交互弹窗。
 				this.flushPendingInteractions(localParty.activePlayerId);
 			}
+			this.syncInteractionPause();
 		});
+		this.unsubscribeQuizStore = useEduQuiz().$subscribe(() => this.syncInteractionPause());
 	}
 
 	public static async create(defaultName: string, onMessage: (message: ServerSocketMessage) => void): Promise<LocalPartySession> {
@@ -267,6 +273,8 @@ export class LocalPartySession {
 		this.rejectPendingMapLoad(new Error("本地派对会话已关闭"));
 		this.unsubscribeStore?.();
 		this.unsubscribeStore = null;
+		this.unsubscribeQuizStore?.();
+		this.unsubscribeQuizStore = null;
 		this.clearPendingInteractions();
 		this.room.destory();
 		this.connections.clear();
@@ -306,6 +314,12 @@ export class LocalPartySession {
 		const data = message.data?.data;
 		const extra = message.extra;
 		const localParty = useLocalParty();
+		if (operateType === OperateType.PauseGame) {
+			this.manualPauseRequested = true;
+			localParty.transitionPaused = false;
+		} else if (operateType === OperateType.ResumeGame) {
+			this.manualPauseRequested = false;
+		}
 		if (operateType === OperateType.GameInitFinished) {
 			// 本地派对会把一次页面初始化确认扩展为所有真人玩家的确认。
 			// 每个玩家都必须携带独立的 messageId，否则 Worker 会把后续确认判定为重复消息。
@@ -345,6 +359,20 @@ export class LocalPartySession {
 			return;
 		}
 		const localParty = useLocalParty();
+		if (message.type === SocketMsgType.RoundTimeOut) {
+			const timeoutId = (message.data as any)?.timeoutId;
+			if (timeoutId) {
+				for (let index = this.pendingInteractions.length - 1; index >= 0; index--) {
+					if ((this.pendingInteractions[index].message.data as any)?.timeoutId === timeoutId) {
+						this.pendingInteractions.splice(index, 1);
+					}
+				}
+				localParty.hasPendingInteraction = this.pendingInteractions.length > 0;
+			}
+		}
+		if (message.type !== SocketMsgType.PauseGame && message.type !== SocketMsgType.ResumeGame) {
+			this.syncInteractionPause();
+		}
 		const intendedPlayerId = localParty.activePlayerId || localParty.handoffPlayerId;
 		if (PLAYER_ACTION_TYPES.has(message.type) && recipientId !== intendedPlayerId) {
 			// 交互弹窗不能静默丢弃：切换交接给目标玩家，确认后投递，否则 worker 只能等超时拿默认值。
@@ -355,6 +383,28 @@ export class LocalPartySession {
 		if (BROADCAST_TYPES.has(message.type) && this.isDuplicateBroadcast(message)) return;
 		if (!BROADCAST_TYPES.has(message.type) && !PLAYER_ACTION_TYPES.has(message.type) && recipientId !== this.getPreferredReceiverId()) return;
 		this.onMessage(message);
+		if (message.type === SocketMsgType.ResumeGame) {
+			localParty.transitionPaused = false;
+			this.transitionResumePending = false;
+			this.syncInteractionPause();
+		}
+	}
+
+	private syncInteractionPause(): void {
+		if (!this.room.isStarted || this.manualPauseRequested) return;
+		const localParty = useLocalParty();
+		const blocked = localParty.handoffVisible || useEduQuiz().guideVisible;
+		if (blocked) {
+			if (!localParty.transitionPaused && !useUtil().gamePaused) {
+				localParty.transitionPaused = true;
+				this.room.emitOperation(this.room.getOwnerId(), OperateType.PauseGame, undefined);
+			}
+			return;
+		}
+		if (localParty.transitionPaused && !this.transitionResumePending) {
+			this.transitionResumePending = true;
+			this.room.emitOperation(this.room.getOwnerId(), OperateType.ResumeGame, undefined);
+		}
 	}
 
 	private parseRoomMessage(payload: unknown): ServerSocketMessage | null {

@@ -294,6 +294,11 @@ export class OperateListener {
 				defaultValue: options.defaultValue,
 			});
 
+			if (this.isPaused) {
+				clearTimeout(timeoutHandle);
+				return;
+			}
+
 			if (this.globalTickCallback) {
 				this.broadcastAllTimeouts();
 				const intervalId = setInterval(() => {
@@ -356,11 +361,13 @@ export class OperateListener {
 
 		const now = Date.now();
 		// 累计本次暂停时长，确保剩余时间不包含暂停期间（修复暂停后剩余时间被错误清零的问题）
-		const pausedDuration = this.pauseStartedAt !== null ? now - this.pauseStartedAt : 0;
+		const pauseStartedAt = this.pauseStartedAt;
 		this.pauseStartedAt = null;
 
 		this.activeTimers.forEach((timerData, timerKey) => {
-			timerData.totalPausedTime += pausedDuration;
+			if (pauseStartedAt !== null) {
+				timerData.totalPausedTime += now - Math.max(pauseStartedAt, timerData.startTime);
+			}
 			const elapsed = now - timerData.startTime - timerData.totalPausedTime;
 			const remaining = timerData.timeout - elapsed;
 

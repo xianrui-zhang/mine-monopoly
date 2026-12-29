@@ -167,7 +167,7 @@ function toQuizQuestion(raw: Question, subject: EduSubject, grade: number, volum
 }
 
 /** 从 edu-bank 抽一道选择题；指定册别无题时自动退回“不限册别” */
-export function generateQuizQuestion(config: MyBankConfig): EduQuizQuestion {
+export function generateQuizQuestion(config: MyBankConfig, knowledgePoint?: string): EduQuizQuestion {
 	const cfg = normalizeMyBankConfig(config);
 	questionEngine.config.subject = cfg.subject;
 	questionEngine.config.grade = cfg.grade;
@@ -185,12 +185,12 @@ export function generateQuizQuestion(config: MyBankConfig): EduQuizQuestion {
 		for (let i = 0; i < attempt.rounds; i++) {
 			let raw: Question | null = null;
 			try {
-				raw = questionEngine.gen(cfg.subject, cfg.grade, undefined, attempt.volume || undefined);
+				raw = questionEngine.gen(cfg.subject, cfg.grade, knowledgePoint, attempt.volume || undefined);
 				if (raw?.input) raw = questionEngine.toChoice(raw);
 			} catch {
 				raw = null;
 			}
-			if (!raw) continue;
+			if (!raw || (knowledgePoint && raw.kp !== knowledgePoint)) continue;
 			const question = toQuizQuestion(raw, cfg.subject, cfg.grade, attempt.volume);
 			if (question) return question;
 		}
@@ -207,12 +207,12 @@ export function isQuizAnswerCorrect(question: EduQuizQuestion, optionText: strin
 }
 
 /** 回写 edu-bank 学习统计与错题本（不阻塞游戏流程） */
-export function recordQuizAnswer(question: EduQuizQuestion, correct: boolean, seconds: number): void {
+export function recordQuizAnswer(question: EduQuizQuestion, correct: boolean, seconds: number, mode: "solo" | "timeout" = "solo"): void {
 	try {
 		questionEngine.config.subject = question.subject;
 		questionEngine.config.grade = question.grade;
 		questionEngine.config.volume = question.volume;
-		statStore.record(question.raw, !!correct, Math.max(0, Math.round(seconds * 10) / 10), "solo");
+		statStore.record(question.raw, !!correct, Math.max(0, Math.round(seconds * 10) / 10), mode);
 	} catch (error) {
 		console.warn("我的题库统计记录失败", error);
 	}

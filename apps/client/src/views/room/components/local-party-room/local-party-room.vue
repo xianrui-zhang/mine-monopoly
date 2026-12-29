@@ -7,6 +7,7 @@ import FpPopover from "@src/components/utils/fp-popover/fp-popover.vue";
 import ItemSelector from "@src/components/utils/item-selector/item-selector.vue";
 import CustomForm from "@src/components/utils/custom-form/index.vue";
 import FpErrorBoundary from "@src/components/utils/fp-error-boundary/index.vue";
+import WrongBookDialog from "@src/components/common/wrong-book-dialog.vue";
 import { FPMessage } from "@mine-monopoly/ui";
 import router from "@src/router";
 import { useLoading, useRoomInfo } from "@src/store";
@@ -18,6 +19,7 @@ import { SaveManager, type SaveRecord } from "@src/core/save";
 import type { FormSchema, GameMapInDb, GameSetting, RoleInRoom, UserInRoomInfo } from "@mine-monopoly/types";
 import { computed, onMounted, ref, watch } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
+import { faBookOpen } from "@fortawesome/free-solid-svg-icons";
 import RolePreviewer from "../shared/role-previewer.vue";
 import { vStagger } from "@src/directives";
 import { getPlatformType } from "@src/utils/platform";
@@ -57,6 +59,7 @@ const canStart = computed(() => {
 		!currentMap.value ||
 		!localPlayers.value.length ||
 		playerList.value.length > MAX_PLAYERS ||
+		localPlayers.value.some((player) => !roleList.value.some((role) => role.id === player.roleId)) ||
 		names.some((name) => !name) ||
 		new Set(names).size !== names.length ||
 		useLoading().loading
@@ -91,6 +94,7 @@ const roomGoalText = computed(() => {
 	return "本局目标：让其他玩家全部出局";
 });
 const saveDialogVisible = ref(false);
+const wrongBookVisible = ref(false);
 const saveRecords = ref<SaveRecord[]>([]);
 const switchingMap = ref(false);
 
@@ -346,7 +350,7 @@ async function handleDeleteSave(record: SaveRecord) {
 
 function handleGameStart() {
 	if (canStart.value) {
-		FPMessage({ type: "warning", message: "请确认已选择地图，且本地玩家昵称均非空且不重复" });
+		FPMessage({ type: "warning", message: "请确认已选择地图和每位本地玩家的角色，且昵称均非空且不重复" });
 		return;
 	}
 	socketClient.startGame();
@@ -389,6 +393,9 @@ function handleGameStart() {
 					</div>
 
 					<MyBankSettings />
+					<button type="button" class="wrong-book-entry btn-small" @click="wrongBookVisible = true">
+						<FontAwesomeIcon :icon="faBookOpen" /> 错题本
+					</button>
 
 					<div class="game-setting">
 						<div class="game-goal">🎯 {{ roomGoalText }}</div>
@@ -442,6 +449,7 @@ function handleGameStart() {
 			</div>
 		</div>
 
+		<WrongBookDialog v-model:visible="wrongBookVisible" />
 		<FpDialog v-model:visible="gameSettingFormVisible" :hidden-footer="true">
 			<template #title>修改地图参数</template>
 			<template #default>

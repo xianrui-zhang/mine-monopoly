@@ -157,6 +157,9 @@ function gameHarness(isAI = true) {
 	const player = { id: "ai", isAI, beginAIThinking: () => false, endAIThinking: () => false, getCardById: () => ({ getType: () => "self" }) };
 	Object.assign(game, {
 		players: new Map([[player.id, player]]), currentRoundPlayer: player, defaultTimeoutMs: 15000,
+		quizGate: isAI ? null : { playerId: player.id, status: "passed", promise: null },
+		requireQuizPassed: async () => true,
+		setCurrentEventName() {},
 		aiPreRollOperationSessionSeq: 0, aiPreRollOperationSessions: new Map(), aiPreRollOperationTasks: new Map(),
 		aiPreRollOperationPlayers: new Set(), aiDynamicButtonTimers: new Map(),
 		ensureAIDecisionMetadata() {}, markAITurnDynamicButtonAttempt() {}, handleDynamicButtonClick: async () => {},
@@ -164,6 +167,42 @@ function gameHarness(isAI = true) {
 	});
 	return { game, clock, operationListener, decisions, OperateType };
 }
+
+test("human turns open the quiz only after clicking dice, then retain the explicit card-or-roll choice", async () => {
+	const h = gameHarness(false);
+	h.game.quizGate = null;
+	let quizCalls = 0;
+	let answer;
+	let rolled = false;
+	h.game.requireQuizPassed = async playerId => {
+		quizCalls++;
+		h.game.quizGate = { playerId, status: "asking" };
+		await new Promise(resolve => { answer = resolve; });
+		h.game.quizGate.status = "passed";
+		return true;
+	};
+	const roll = h.game.oncePlayerOperationAsync("ai", h.OperateType.RollDice).then(() => { rolled = true; });
+	const card = h.game.oncePlayerOperationAsync("ai", h.OperateType.UseChanceCard);
+	await flush();
+	assert.equal(quizCalls, 0);
+	h.clock.advance(60000);
+	await flush();
+	assert.equal(quizCalls, 0);
+	assert.equal(rolled, false);
+	h.game.emitPlayerOperation("ai", h.OperateType.RollDice);
+	await flush();
+	assert.equal(quizCalls, 1);
+	assert.equal(rolled, false);
+	answer();
+	await flush();
+	assert.equal(rolled, false);
+	assert.equal(h.operationListener.hasListener("ai", h.OperateType.UseChanceCard), true);
+	h.game.emitPlayerOperation("ai", h.OperateType.RollDice);
+	await roll;
+	assert.equal(quizCalls, 1);
+	h.game.emitPlayerOperation("ai", h.OperateType.UseChanceCard, { cardId: "card" });
+	assert.equal((await card).cardId, "card");
+});
 
 test("AI pre-roll waits through multiple slow calls without a turn countdown", async () => {
 	const h = gameHarness();
@@ -195,10 +234,10 @@ test("card-only AI wait returns its default and removes its listener when the re
 	assert.equal(h.game.aiPreRollOperationTasks.size, 0);
 });
 
-test("human players retain the configured game countdown", async () => {
+test("human dialogs retain the configured game countdown", async () => {
 	const h = gameHarness(false);
 	let done = false;
-	const result = h.game.oncePlayerOperationAsync("ai", h.OperateType.RollDice, { timeout: 5000, defaultValue: "timed-out" }).then(value => { done = true; return value; });
+	const result = h.game.oncePlayerOperationAsync("ai", "confirm", { timeout: 5000, defaultValue: "timed-out" }).then(value => { done = true; return value; });
 	h.clock.advance(4999);
 	await flush();
 	assert.equal(done, false);
@@ -206,6 +245,25 @@ test("human players retain the configured game countdown", async () => {
 	assert.equal(await result, "timed-out");
 	assert.equal(h.decisions.length, 0);
 });
+
+for (const operation of ["RollDice", "UseChanceCard"]) {
+	test(`human pre-roll ${operation} waits for a deliberate choice instead of timing out`, async () => {
+		const h = gameHarness(false);
+		let done = false;
+		const result = h.game.oncePlayerOperationAsync("ai", h.OperateType[operation], {
+			timeout: 5000,
+			defaultValue: "timed-out",
+		}).then(value => { done = true; return value; });
+		await flush();
+		h.clock.advance(90000);
+		await flush();
+		assert.equal(done, false);
+		assert.equal(h.clock.pending.size, 0);
+		h.operationListener.emit("ai", h.OperateType[operation], "manual-choice");
+		assert.equal(await result, "manual-choice");
+		assert.equal(h.operationListener.hasListener("ai", h.OperateType[operation]), false);
+	});
+}
 
 test("timeout normalization preserves long per-profile values and rejects invalid timer durations", () => {
 	const config = normalization.normalizeAIDecisionConfig({ remote: { timeoutMs: 90000 }, remoteProfiles: [{ timeoutMs: 180000 }] });

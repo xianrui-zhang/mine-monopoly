@@ -10,6 +10,7 @@ import { ensureValidAuth } from "@src/utils/api";
 import { useResourceStore } from "@src/store/game";
 import FpErrorBoundary from "@src/components/utils/fp-error-boundary/index.vue";
 import HeroTitle from "@src/components/hero-title";
+import WrongBookDialog from "@src/components/common/wrong-book-dialog.vue";
 import gsap from "gsap";
 
 const userInfoStore = useUserInfo();
@@ -87,6 +88,9 @@ function handleLogout() {
 	localStorage.removeItem("user");
 	router.replace({ name: "login" });
 }
+
+/** 大厅即可查看错题本（无需等待结算） */
+const wrongBookVisible = ref(false);
 </script>
 
 <template>
@@ -99,6 +103,7 @@ function handleLogout() {
 					<userCard :avatar="user.avatar" :username="user.username" :color="user.color" />
 
 					<div class="side-bar">
+						<button class="wrong-book-entry btn-small" @click="wrongBookVisible = true">📕 错题本</button>
 						<button class="quit btn-small" @click="handleLogout">登出</button>
 					</div>
 				</div>
@@ -107,6 +112,7 @@ function handleLogout() {
 				</div>
 			</div>
 		</div>
+		<WrongBookDialog v-model:visible="wrongBookVisible" />
 	</FpErrorBoundary>
 </template>
 

@@ -331,6 +331,15 @@ export class MonopolyClient {
 		});
 	}
 
+	/** 确认答题弹窗可见（Worker 收到后才开始答题倒计时，交接/引导期间不消耗答题时间） */
+	public ackQuizVisible(timeoutId: string) {
+		this.sendMsg({
+			type: SocketMsgType.Operation,
+			source: SocketMsgSource.Client,
+			data: { operateType: OperateType.QuizAck, data: { timeoutId } },
+		});
+	}
+
 	/** 确认随机事件卡（玩家看清卡片后点击继续，Worker 才会进入答题/掷骰等下一阶段） */
 	public ackFortuneCard(timeoutId: string) {
 		this.sendMsg({

@@ -129,7 +129,7 @@ export const useUtil = defineStore("util", {
 			isRollDiceAnimationPlay: false,
 			rollDiceResult: new Array<number>(),
 			currentEventName: "",
-			waitingFor: { remainingTime: 0, totalTime: 0 },
+			waitingFor: { remainingTime: 0, totalTime: 0 } as { remainingTime: number; totalTime: number; timeoutId?: string },
 			showCountdown: false,
 			timeOut: false,
 			// 回合状态（直接在 store 中管理）

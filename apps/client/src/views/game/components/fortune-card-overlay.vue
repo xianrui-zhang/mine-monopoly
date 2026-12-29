@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
-import type { FortuneCardNotice } from "@mine-monopoly/types";
+import { GameEventType, type FortuneCardNotice } from "@mine-monopoly/types";
 import { useMonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
 import useEventBus from "@src/utils/event-bus";
+import { useLocalParty } from "@src/store/local-party";
+import { useEduQuiz } from "@src/store/edu-quiz";
+import { useUtil } from "@src/store";
 
-/** 需要玩家确认的卡片等待兜底时间，避免玩家一直不点导致流程卡住（与 Worker 超时保持一致） */
-const FORTUNE_CARD_ACK_FALLBACK_MS = 20000;
+const localPartyStore = useLocalParty();
+const quizStore = useEduQuiz();
+const utilStore = useUtil();
 
 const queue = ref<FortuneCardNotice[]>([]);
 const current = ref<FortuneCardNotice | null>(null);
@@ -31,12 +35,12 @@ function next() {
 	window.setTimeout(() => {
 		entering.value = false;
 	}, 420);
-	// 需要玩家确认的卡片：停留等待点击「继续」（兜底 20 秒自动继续），不再一闪而过
-	const autoCloseDelay = item.waitForAck ? FORTUNE_CARD_ACK_FALLBACK_MS : Math.max(1500, item.duration || 2800);
-	closeTimer = window.setTimeout(() => {
-		ackCurrent();
-		next();
-	}, autoCloseDelay);
+	if (item.waitForAck) return;
+	closeTimer = window.setTimeout(next, Math.max(1500, item.duration || 2800));
+}
+
+function handleFortuneTimeout(payload?: { timeoutId?: string }) {
+	if (current.value?.timeoutId && payload?.timeoutId === current.value.timeoutId) next();
 }
 
 function handleFortuneCard(notice: FortuneCardNotice) {
@@ -53,18 +57,20 @@ function dismiss() {
 
 onMounted(() => {
 	useEventBus().on("fortune-card", handleFortuneCard);
+	useEventBus().on(GameEventType.TimeOut, handleFortuneTimeout);
 });
 
 onBeforeUnmount(() => {
 	window.clearTimeout(closeTimer);
 	useEventBus().remove("fortune-card", handleFortuneCard);
+	useEventBus().remove(GameEventType.TimeOut, handleFortuneTimeout);
 });
 </script>
 
 <template>
 	<teleport to="body">
 		<div
-			v-if="current"
+			v-if="current && !localPartyStore.handoffVisible && !quizStore.guideVisible && !utilStore.gamePaused"
 			class="fortune-overlay"
 			:class="`theme-${current.theme}`"
 			role="status"

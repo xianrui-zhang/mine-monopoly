@@ -23,6 +23,8 @@ export interface EduQuizActive {
 	timeoutSeconds: number;
 	/** 第几次尝试：1 = 第一题，2 = 答错后「再答一题」翻盘题 */
 	attempt: number;
+	/** 是否已向 Worker 确认题目可见（确认后才开始答题倒计时） */
+	ackedVisible?: boolean;
 	resolved: boolean;
 	selectedIndex: number | null;
 	correct: boolean | null;
@@ -41,6 +43,7 @@ export const useEduQuiz = defineStore("edu-quiz", {
 			grade: config.grade,
 			volume: config.volume as EduVolume,
 			active: null as EduQuizActive | null,
+			guideVisible: false,
 			recentQuestionIds: [] as string[],
 			stats: { asked: 0, correct: 0 },
 		};
@@ -101,10 +104,22 @@ export const useEduQuiz = defineStore("edu-quiz", {
 				startedAt: Date.now(),
 				timeoutSeconds: request.timeoutSeconds && request.timeoutSeconds > 0 ? request.timeoutSeconds : EDU_QUIZ_TIMEOUT_SECONDS,
 				attempt: request.attempt && request.attempt > 0 ? request.attempt : 1,
+				ackedVisible: false,
 				resolved: false,
 				selectedIndex: null,
 				correct: null,
 			};
+		},
+		/**
+		 * 确认题目可见：重置计时起点（本地派对交接/引导期间不消耗答题时间）。
+		 * 返回是否真正标记（幂等）；向 Worker 发送 QuizAck 由调用方完成。
+		 */
+		markVisible(timeoutId: string) {
+			const active = this.active;
+			if (!active || active.timeoutId !== timeoutId || active.ackedVisible) return false;
+			active.ackedVisible = true;
+			active.startedAt = Date.now();
+			return true;
 		},
 		/** 玩家选择选项：立即判定并记录结果，返回是否答对 */
 		answer(selectedIndex: number): { correct: boolean; question: EduQuizQuestion } | null {

@@ -598,10 +598,10 @@ const handleGameLog: ServerMessageHandler<SocketMsgType.GameLog> = (msg) => {
  */
 const handleRemainingTime: ServerMessageHandler<SocketMsgType.RemainingTime> = (msg) => {
 	if (!msg.data) return;
-	const { remainingTime, totalTime } = msg.data;
+	const { remainingTime, totalTime, timeoutId } = msg.data;
 	const utilStore = useUtil();
 
-	utilStore.waitingFor = { remainingTime, totalTime };
+	utilStore.waitingFor = { remainingTime, totalTime, timeoutId };
 	utilStore.showCountdown = remainingTime > 0; // 服务端控制是否显示倒计时
 
 	// 当有新的倒计时开始时，复位超时状态

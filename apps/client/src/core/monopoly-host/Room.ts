@@ -1222,6 +1222,20 @@ export class Room {
 			this.roomInfoBroadcast();
 			return;
 		}
+		const roleIds = new Set(useMapData().roles.map((role) => role.id));
+		const missingRole = this.getGameParticipants().find((user) => {
+			const roleId = this.pendingSaveData?.snapshot.playerSnapshots[user.userId]?.roleId ?? user.roleId;
+			return !roleIds.has(roleId);
+		});
+		if (missingRole) {
+			this.roomBroadcast({
+				type: SocketMsgType.MsgNotify,
+				source: SocketMsgSource.Server,
+				data: undefined,
+				msg: { type: "warning", content: `请先为 ${missingRole.username} 选择当前地图中的角色` },
+			});
+			return;
+		}
 		if (!this.getAllRoomUsers().every((item) => item.isSpectator || item.userId === this.ownerId || item.isAI || item.isReady)) {
 			this.roomBroadcast({
 				type: SocketMsgType.MsgNotify,
@@ -1599,6 +1613,10 @@ export class Room {
 
 		// 正常启动游戏流程（Worker 内部会在适当时机注入存档）
 		await this.startGame();
+		if (!this.isStarted) {
+			this.pendingSaveData = null;
+			return { success: false, error: "游戏未能开始，请检查玩家角色和准备状态" };
+		}
 
 		return { success: true };
 	}

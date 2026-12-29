@@ -1180,6 +1180,12 @@ export interface PlayerOperationResult {
 		retry?: boolean;
 	};
 
+	/** 答题弹窗可见确认（Worker 收到后才开始答题计时） */
+	[OperateType.QuizAck]: {
+		/** 本次答题的唯一 ID */
+		timeoutId?: string;
+	};
+
 	/** 随机事件卡确认（玩家看清卡片后点击继续） */
 	[OperateType.FortuneCardAck]: {
 		/** 本次随机事件卡的唯一 ID */

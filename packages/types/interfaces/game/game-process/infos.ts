@@ -101,8 +101,14 @@ export interface PlayerInfo {
 	/** 身上的定时炸弹（若有） */
 	bomb?: PlayerBombInfo | null;
 
-	/** 连续答对题数（连对 3 题触发学霸时间奖励） */
+	/** 当前连续答对题数，答错或超时归零；奖励按累计答对题数计算 */
 	quizStreak?: number;
+
+	/** 本局累计答对题数（含认真订正，永不清零，突出累计进步） */
+	quizCorrectTotal?: number;
+
+	/** 本局最长连续答对记录 */
+	quizBestStreak?: number;
 }
 
 /** 附身状态信息 */
