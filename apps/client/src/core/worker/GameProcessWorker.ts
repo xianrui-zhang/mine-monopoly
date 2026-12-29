@@ -2050,19 +2050,30 @@ export class GameProcess implements IGameProcess {
 						this.gameDataBroadcast();
 					}
 				} else {
-					// this.eventMsg = `等待 ${arrivedPlayer.name} 购买地皮`;
-					//地皮没有购买
-					//空地, 买房
-					//等待客户端回应买房
-					this.setCurrentEventName(`等待${arrivedPlayer.name} 购买地皮`);
-					const playerRes = await this.showConfirmDialog(arrivedPlayer.id, {
-						title: `购买 ${property.name}`,
-						content: generatePropertySchema(this.getPropertyInfoWithDistrict(property)),
-						cancelText: `不要`,
-						confirmText: `买！`,
-					});
-					if (playerRes.confirm) {
-						await this.handlePlayerBuyProperty(arrivedPlayer, property);
+					//地皮没有购买（空地）
+					if (!(property.sellCost > 0)) return payload;
+					if (arrivedPlayer.money >= property.sellCost) {
+						//等待客户端回应买房
+						this.setCurrentEventName(`等待${arrivedPlayer.name} 购买地皮`);
+						const playerRes = await this.showConfirmDialog(arrivedPlayer.id, {
+							title: `购买 ${property.name}`,
+							content: generatePropertySchema(this.getPropertyInfoWithDistrict(property)),
+							cancelText: `不要`,
+							confirmText: `买！`,
+						});
+						if (playerRes.confirm) {
+							await this.handlePlayerBuyProperty(arrivedPlayer, property);
+							return payload;
+						}
+					} else {
+						this.messageNotify([arrivedPlayer.id], {
+							type: "info",
+							content: `金币不够 ${property.sellCost} 元买地，这块地进入拍卖，有钱的玩家可以出价哦`,
+						});
+					}
+					// 放弃购买 / 买不起 → 立即进入拍卖，价高者得
+					if (!property.owner) {
+						await this.runPropertyAuction(property, arrivedPlayer as Player);
 					}
 				}
 				return payload;
@@ -2248,7 +2259,7 @@ export class GameProcess implements IGameProcess {
 				});
 			}
 		} else {
-			msgToSend.msg = { type: "error", content: "不够钱啊穷鬼" };
+			msgToSend.msg = { type: "error", content: "金币不够啦，先攒攒钱再来吧～" };
 			sendToUsers([player.id], msgToSend);
 		}
 	}
@@ -2271,10 +2282,154 @@ export class GameProcess implements IGameProcess {
 			);
 			await player.cost(property.buildCost, MoneyTag.SYSTEM);
 		} else {
-			msgToSend.msg = { type: "error", content: "不够钱啊穷鬼" };
+			msgToSend.msg = { type: "error", content: "金币不够啦，先攒攒钱再来吧～" };
 			sendToUsers([player.id], msgToSend);
 		}
 		return;
+	}
+
+	/** 拍卖：玩家按最终出价实际需要支付的金币（计入附身/衰神等支出倍率） */
+	private getAuctionEffectiveCost(player: Player, bid: number): number {
+		const multiplier = player.getDeityLoseMultiplier(MoneyTag.SYSTEM);
+		return Math.max(0, Math.round(bid * multiplier));
+	}
+
+	/** 拍卖：AI 是否愿意继续加价（按地皮估值、街区收集价值与保留现金判断） */
+	private decideAIBid(player: Player, property: IProperty, nextBid: number): boolean {
+		const district = this.getPropertyDistrictInfo(property);
+		const priceFactor = 1.5 + (district && this.getDistrictHeldCount(district.key, player.id) > 0 ? 0.4 : 0);
+		const valuation = Math.round((property.sellCost || 0) * priceFactor);
+		const reserve = Math.max(500, Math.floor(player.money * 0.2));
+		const maxBid = Math.min(valuation, player.money - reserve);
+		const effectiveCost = this.getAuctionEffectiveCost(player, nextBid);
+		return effectiveCost <= maxBid && player.money >= effectiveCost;
+	}
+
+	/**
+	 * 无主地皮拍卖：当前玩家放弃购买（或买不起）后触发。
+	 * 从到达玩家开始按顺序轮流询问是否出价，起拍价=地皮原价，每次加价 10%，最高 2 倍价；
+	 * 放弃即退出本场拍卖，无人出价则流拍。
+	 */
+	private async runPropertyAuction(property: IProperty, arrivedPlayer: Player): Promise<void> {
+		if (property.owner) return;
+		const sellCost = Math.max(10, Math.round(property.sellCost || 0));
+		if (!(sellCost > 0)) return;
+		const startPrice = Math.max(10, Math.floor(sellCost / 10) * 10);
+		const increment = Math.max(10, Math.floor((sellCost * 0.1) / 10) * 10);
+		const capPrice = startPrice * 2;
+
+		const ordered = [arrivedPlayer, ...Array.from(this.players.values()).filter((p) => p.id !== arrivedPlayer.id)];
+		const contenders: Player[] = ordered.filter((p) => p && !p.isBankrupted);
+		if (contenders.length === 0) return;
+
+		const anyAffordable = contenders.some((p) => p.money >= this.getAuctionEffectiveCost(p, startPrice));
+		if (!anyAffordable) {
+			this.msgNotifyBroadcast("info", `🔨 「${property.name}」进入拍卖，但大家金币都不够 ${startPrice} 元，流拍了`);
+			this.gameLogBroadcast(`🔨 「${property.name}」无人出价，拍卖流拍`);
+			return;
+		}
+
+		const arrivedLink = this.createGameLinkItem(GameLinkItem.Player, arrivedPlayer.id);
+		const propertyLink = this.createGameLinkItem(GameLinkItem.Property, property.id);
+		this.msgNotifyBroadcast(
+			"info",
+			`🔨 进入拍卖！「${property.name}」起拍价 ${startPrice} 元，每次加价 ${increment} 元，最高 ${capPrice} 元`,
+		);
+		this.gameLogBroadcast(`🔨 ${arrivedLink} 放弃购买 ${propertyLink}，进入拍卖（起拍价 ${startPrice} 元）`);
+
+		let leaderId: string | null = null;
+		let highestBid = 0;
+		let cursor = 0;
+		let safety = 0;
+
+		while (safety++ < 200) {
+			// 找下一个需要询问的出价者（跳过当前领先者）
+			let bidderIdx = -1;
+			for (let step = 0; step < contenders.length; step++) {
+				const idx = (cursor + step) % contenders.length;
+				if (contenders[idx].id !== leaderId) {
+					bidderIdx = idx;
+					break;
+				}
+			}
+			if (bidderIdx < 0) break;
+
+			const bidder = contenders[bidderIdx];
+			const nextBid = leaderId === null ? startPrice : highestBid + increment;
+			if (leaderId !== null && nextBid > capPrice) break;
+
+			const effectiveCost = this.getAuctionEffectiveCost(bidder, nextBid);
+			const affordable = bidder.money >= effectiveCost;
+			let accept = false;
+
+			if (affordable) {
+				if (bidder.isAI) {
+					accept = this.decideAIBid(bidder, property, nextBid);
+				} else {
+					const leader = leaderId ? this.players.get(leaderId) : null;
+					const content = leader
+						? `<b>地皮估价：</b>${sellCost} 元<br><b>当前最高价：</b>${highestBid} 元（领先：${leader.name}）<br><b>你的金币：</b>${bidder.money} 元<br><br>要出价 <b>${nextBid} 元</b> 超过对方吗？`
+						: `<b>地皮估价：</b>${sellCost} 元<br><b>起拍价：</b>${startPrice} 元（每次加价 ${increment} 元）<br><b>你的金币：</b>${bidder.money} 元<br><br>要以 <b>${nextBid} 元</b> 拍下这块地吗？`;
+					this.setCurrentEventName(`🔨 等待${bidder.name} 拍卖出价`);
+					const res = await this.showConfirmDialog(
+						bidder.id,
+						{
+							title: `🔨 拍卖：${property.name}`,
+							content,
+							confirmText: `出价 ${nextBid} 元`,
+							cancelText: "放弃",
+						},
+						{ timeout: Math.max(this.defaultTimeoutMs, 25000) },
+					);
+					accept = res.confirm;
+				}
+			}
+
+			const bidderLink = this.createGameLinkItem(GameLinkItem.Player, bidder.id);
+			if (accept && affordable) {
+				leaderId = bidder.id;
+				highestBid = nextBid;
+				cursor = (bidderIdx + 1) % contenders.length;
+				this.msgNotifyBroadcast("info", `🔨 ${bidder.name} 出价 ${nextBid} 元`);
+				this.gameLogBroadcast(`🔨 ${bidderLink} 在拍卖中出价 ${nextBid} 元`);
+			} else {
+				contenders.splice(bidderIdx, 1);
+				if (contenders.length === 0) break;
+				cursor = bidderIdx % contenders.length;
+				this.gameLogBroadcast(`🔨 ${bidderLink} 放弃竞拍「${property.name}」`);
+			}
+
+			if (contenders.length === 1 && contenders[0].id === leaderId) break;
+		}
+
+		if (leaderId && highestBid > 0) {
+			const winner = this.players.get(leaderId);
+			if (winner && !property.owner) {
+				const res = await winner.cost(highestBid, MoneyTag.SYSTEM);
+				await property.setOwner(winner);
+				this.refreshDistrictMonopolyState();
+				this.msgNotifyBroadcast("success", `🔨 拍卖成交！${winner.name} 以 ${res.actualCost} 元拍得「${property.name}」`);
+				this.gameLogBroadcast(
+					`🔨 ${this.createGameLinkItem(GameLinkItem.Player, winner.id)} 在拍卖中以 ${res.actualCost} 元拍得 ${propertyLink}`,
+				);
+				const district = this.getPropertyDistrictInfo(property);
+				if (district) {
+					const held = this.getDistrictHeldCount(district.key, winner.id);
+					this.messageNotify([winner.id], {
+						type: held >= district.total ? "success" : "info",
+						content:
+							held >= district.total
+								? `🏆 已集齐「${district.name}」全部 ${district.total} 块地皮，该街区过路费翻倍！`
+								: `「${district.name}」街区进度：${held}/${district.total}，集齐整条街过路费翻倍`,
+					});
+				}
+				this.gameDataBroadcast();
+			}
+		} else {
+			this.msgNotifyBroadcast("info", `🔨 无人出价，「${property.name}」流拍了`);
+			this.gameLogBroadcast(`🔨 「${property.name}」拍卖流拍，保持无主`);
+		}
+		this.setCurrentEventName(`等待${arrivedPlayer.name} 操作`);
 	}
 
 	// private getRandomChanceCard(num: number): ChanceCard[] {
