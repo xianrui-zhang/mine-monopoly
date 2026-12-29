@@ -1,10 +1,10 @@
 /**
- * 大富翁4 风格的「神明 / 随机事件卡」内置卡组
- * 与地图数据解耦，所有地图均可触发；附身状态以纯 JSON 存放在 Player 上，
+ * 大富翁4 风格的「神明 / 随机事件卡 / 道具卡」内置卡组
+ * 与地图数据解耦，所有地图均可触发；附身状态与手牌道具卡均以纯 JSON 存放在 Player 上，
  * 自动随 PlayerInfo 与存档快照同步/恢复。
  */
 
-import type { FortuneCardNotice } from "@mine-monopoly/types";
+import type { DeityEffectInfo, FortuneCardNotice, FortuneItemInfo } from "@mine-monopoly/types";
 export type { FortuneCardNotice };
 
 export type FortuneTheme = "blessing" | "curse" | "neutral";
@@ -19,7 +19,7 @@ export interface FortuneCardDef {
 	description: string;
 	effectText: string;
 	weight: number;
-	kind: "aura" | "cash";
+	kind: "aura" | "cash" | "item";
 	/** 附身持续回合数 */
 	rounds?: number;
 	/** 收钱倍率（默认 1） */
@@ -30,21 +30,22 @@ export interface FortuneCardDef {
 	tollMultiplier?: number;
 	/** 即时金额（正数获得，负数扣除；结算时乘以当前通胀倍率） */
 	cash?: number;
+	/** 道具卡掉落对应的道具 ID */
+	itemId?: string;
 }
 
-export interface DeityEffect {
-	/** 实例 ID */
-	id: string;
-	slug: string;
+/** 兼容旧命名：附身状态即 DeityEffectInfo */
+export type DeityEffect = DeityEffectInfo;
+
+export interface FortuneItemDef {
+	itemId: string;
 	name: string;
 	emoji: string;
 	color: string;
+	accent: string;
 	description: string;
-	gainMultiplier: number;
-	loseMultiplier: number;
-	tollMultiplier: number;
-	remainingRounds: number;
-	tags: string[];
+	effectText: string;
+	targetType: "none" | "player" | "dice";
 }
 
 export const FORTUNE_CARDS: FortuneCardDef[] = [
@@ -164,6 +165,124 @@ export const FORTUNE_CARDS: FortuneCardDef[] = [
 		kind: "cash",
 		cash: -800,
 	},
+	{
+		id: "remote_dice",
+		name: "遥控骰子",
+		emoji: "🎲",
+		color: "#2563eb",
+		accent: "#dbeafe",
+		theme: "blessing",
+		description: "想掷几点就掷几点！",
+		effectText: "获得道具卡：指定本次掷骰的总点数，已加入手牌",
+		weight: 8,
+		kind: "item",
+		itemId: "remote_dice",
+	},
+	{
+		id: "demolition",
+		name: "拆除卡",
+		emoji: "🧨",
+		color: "#dc2626",
+		accent: "#fee2e2",
+		theme: "neutral",
+		description: "拆迁队随时待命。",
+		effectText: "获得道具卡：拆除对手的定时炸弹或其最高级房产 1 级，已加入手牌",
+		weight: 8,
+		kind: "item",
+		itemId: "demolition",
+	},
+	{
+		id: "robot_doll",
+		name: "机器娃娃",
+		emoji: "🤖",
+		color: "#0ea5e9",
+		accent: "#e0f2fe",
+		theme: "blessing",
+		description: "万能小机器人帮你扫清霉运。",
+		effectText: "获得道具卡：清除自身负面附身与炸弹，并获得 2 回合土地神护佑，已加入手牌",
+		weight: 7,
+		kind: "item",
+		itemId: "robot_doll",
+	},
+	{
+		id: "tax_card",
+		name: "查税卡",
+		emoji: "🧾",
+		color: "#b45309",
+		accent: "#fef3c7",
+		theme: "neutral",
+		description: "税务稽查，请配合调查。",
+		effectText: "获得道具卡：收取一名对手现金的 10%（最多 2000×通胀倍率），已加入手牌",
+		weight: 7,
+		kind: "item",
+		itemId: "tax_card",
+	},
+	{
+		id: "time_bomb",
+		name: "定时炸弹",
+		emoji: "💣",
+		color: "#374151",
+		accent: "#e5e7eb",
+		theme: "curse",
+		description: "滴答滴答……",
+		effectText: "获得道具卡：放在对手身上，3 回合后爆炸损失 1500×通胀倍率，已加入手牌",
+		weight: 8,
+		kind: "item",
+		itemId: "time_bomb",
+	},
+];
+
+export const FORTUNE_ITEMS: FortuneItemDef[] = [
+	{
+		itemId: "remote_dice",
+		name: "遥控骰子",
+		emoji: "🎲",
+		color: "#2563eb",
+		accent: "#dbeafe",
+		description: "想掷几点就掷几点！",
+		effectText: "指定本次掷骰的总点数",
+		targetType: "dice",
+	},
+	{
+		itemId: "demolition",
+		name: "拆除卡",
+		emoji: "🧨",
+		color: "#dc2626",
+		accent: "#fee2e2",
+		description: "拆迁队随时待命。",
+		effectText: "选择一名对手：优先拆除其身上的定时炸弹，否则拆除其最高等级房产 1 级",
+		targetType: "player",
+	},
+	{
+		itemId: "robot_doll",
+		name: "机器娃娃",
+		emoji: "🤖",
+		color: "#0ea5e9",
+		accent: "#e0f2fe",
+		description: "万能小机器人帮你扫清霉运。",
+		effectText: "清除自身所有负面附身与定时炸弹，并获得 2 回合土地神护佑",
+		targetType: "none",
+	},
+	{
+		itemId: "tax_card",
+		name: "查税卡",
+		emoji: "🧾",
+		color: "#b45309",
+		accent: "#fef3c7",
+		description: "税务稽查，请配合调查。",
+		effectText: "选择一名对手：收取其现金的 10%（最多 2000 × 通胀倍率）",
+		targetType: "player",
+	},
+	{
+		itemId: "time_bomb",
+		name: "定时炸弹",
+		emoji: "💣",
+		color: "#374151",
+		accent: "#e5e7eb",
+		description: "滴答滴答……",
+		effectText: "选择一名对手放置定时炸弹，3 回合后爆炸损失 1500 × 通胀倍率（可用拆除卡/机器娃娃拆除）",
+		targetType: "player",
+	},
 ];
 
 /** 按权重抽取一张随机事件卡 */
@@ -177,7 +296,15 @@ export function drawFortuneCard(): FortuneCardDef {
 	return FORTUNE_CARDS[0];
 }
 
-export function createDeityEffect(card: FortuneCardDef): DeityEffect {
+export function getFortuneCardDef(cardId: string): FortuneCardDef | undefined {
+	return FORTUNE_CARDS.find((c) => c.id === cardId);
+}
+
+export function getFortuneItemDef(itemId: string): FortuneItemDef | undefined {
+	return FORTUNE_ITEMS.find((i) => i.itemId === itemId);
+}
+
+export function createDeityEffect(card: FortuneCardDef, remainingRounds?: number): DeityEffectInfo {
 	return {
 		id: `deity-${card.id}-${Math.random().toString(36).slice(2, 10)}`,
 		slug: card.id,
@@ -188,8 +315,22 @@ export function createDeityEffect(card: FortuneCardDef): DeityEffect {
 		gainMultiplier: card.gainMultiplier ?? 1,
 		loseMultiplier: card.loseMultiplier ?? 1,
 		tollMultiplier: card.tollMultiplier ?? 1,
-		remainingRounds: card.rounds ?? 3,
+		remainingRounds: remainingRounds ?? card.rounds ?? 3,
 		tags: ["deity", card.id, `deity_${card.id}`],
+	};
+}
+
+export function createFortuneItem(def: FortuneItemDef): FortuneItemInfo {
+	return {
+		id: `item-${def.itemId}-${Math.random().toString(36).slice(2, 10)}`,
+		itemId: def.itemId,
+		name: def.name,
+		emoji: def.emoji,
+		color: def.color,
+		accent: def.accent,
+		description: def.description,
+		effectText: def.effectText,
+		targetType: def.targetType,
 	};
 }
 

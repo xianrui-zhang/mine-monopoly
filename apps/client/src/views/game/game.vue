@@ -26,6 +26,7 @@
 import LocalPartyTurnHandoff from "./components/local-party-turn-handoff.vue";
 import EduQuizModal from "./components/edu-quiz-modal.vue";
 import FortuneCardOverlay from "./components/fortune-card-overlay.vue";
+import FortuneItemBar from "./components/fortune-item-bar.vue";
 	import { useGameData, useMapData } from "@src/store/game";
 	import { useLocalParty, getCurrentClientPlayerId } from "@src/store/local-party";
 	import { CustomUI, GameMap, UISchema, MapEventChangedData } from "@mine-monopoly/types";
@@ -281,6 +282,7 @@ import FortuneCardOverlay from "./components/fortune-card-overlay.vue";
 				</div>
 
 				<ChanceCardContainer />
+				<FortuneItemBar />
 
 				<!-- 游戏按钮面板：包含骰子按钮和动态按钮 -->
 				<GameButtonsPanel

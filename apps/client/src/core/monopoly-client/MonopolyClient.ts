@@ -331,6 +331,15 @@ export class MonopolyClient {
 		});
 	}
 
+	/** 使用手牌道具卡（遥控骰子、拆除卡等） */
+	public useFortuneItem(itemId: string, targetId?: string, value?: number) {
+		this.sendMsg({
+			type: SocketMsgType.Operation,
+			source: SocketMsgSource.Client,
+			data: { operateType: OperateType.UseFortuneItem, data: { itemId, targetId, value } },
+		});
+	}
+
 	public rollDice() {
 		// 客户端立即锁定，防止重复点击
 		const utilStore = useUtil();

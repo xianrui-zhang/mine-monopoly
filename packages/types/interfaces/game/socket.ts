@@ -1170,6 +1170,16 @@ export interface PlayerOperationResult {
 		correct: boolean;
 	};
 
+	/** 使用手牌道具卡 */
+	[OperateType.UseFortuneItem]: {
+		/** 道具卡实例 ID */
+		itemId: string;
+		/** 目标玩家 ID（需要选择对手的道具卡） */
+		targetId?: string;
+		/** 指定点数（遥控骰子） */
+		value?: number;
+	};
+
 	/** 动态按钮点击 */
 	[OperateType.DynamicButtonClick]: DynamicButtonClickOperationResult;
 

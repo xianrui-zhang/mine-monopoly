@@ -136,6 +136,8 @@ export class GameRenderer {
 	private mapItemsInScene: Map<string, THREE.Group> = new Map<string, THREE.Group>();
 
 	private playerEntities: Map<string, PlayerModel> = new Map<string, PlayerModel>();
+	/** 玩家头顶的神明/炸弹状态图标 */
+	private playerStatusIcons: Map<string, { sprite: THREE.Sprite; key: string }> = new Map();
 	private housesModules: Map<string, THREE.Group> = new Map<string, THREE.Group>();
 	private housesItems: Map<string, { group: THREE.Group; textSprite: TextSprite }> = new Map<
 		string,
@@ -1370,6 +1372,7 @@ export class GameRenderer {
 		// 收到权威对局快照后对账渲染位置，兜底丢失的移动事件
 		useEventBus().on("game-data-synced", () => {
 			this.reconcilePlayerPositions();
+			this.updatePlayerStatusIcons();
 		});
 
 		this.commonWatchers.push(
@@ -1707,6 +1710,7 @@ export class GameRenderer {
 		this.commonWatchers.forEach((f) => f());
 		this.clearAllSpeechBubbles();
 		this.clearAllThinkingMarkers();
+		this.clearAllPlayerStatusIcons();
 		this.pathChoiceController?.dispose();
 		this.diceManager && this.diceManager.dispose();
 		// 释放动画管理器
@@ -1801,6 +1805,7 @@ export class GameRenderer {
 				console.error("🚀 ~ GameRenderer ~ loadPlayersModules ~ e:", e);
 			}
 		}
+		this.updatePlayerStatusIcons();
 	}
 
 	/**
@@ -2332,6 +2337,7 @@ export class GameRenderer {
 		// 进行中/排队中的走路会在重建后继续按顺序执行并自行对齐，
 		// 恢复焦点时还会请求权威 GameData 快照并触发 reconcilePlayerPositions 兜底纠偏。
 		this.clearAllThinkingMarkers();
+		this.clearAllPlayerStatusIcons();
 
 		// 2. 清空场景动态对象
 		this.playerEntities.forEach((player) => this.scene.remove(player.model));
@@ -2370,6 +2376,7 @@ export class GameRenderer {
 
 		this.clearSpeechBubble(playerId);
 		this.clearThinkingMarker(playerId);
+		this.clearPlayerStatusIcon(playerId);
 		this.playerPendingWalks.delete(playerId);
 		this.playerPosition.delete(playerId);
 		if (this.currentFocusModule === playerEntity.model) {
@@ -3014,6 +3021,57 @@ export class GameRenderer {
 		Array.from(this.activeThinkingMarkers.keys()).forEach((playerId) => this.clearThinkingMarker(playerId));
 	}
 
+	/** 同步玩家头顶的神明附身 / 定时炸弹图标 */
+	private updatePlayerStatusIcons() {
+		const players = useGameData().players || [];
+		const aliveIds = new Set(players.map((p) => p.id));
+		Array.from(this.playerStatusIcons.keys()).forEach((id) => {
+			if (!aliveIds.has(id)) this.clearPlayerStatusIcon(id);
+		});
+		for (const player of players) {
+			const symbols: string[] = [];
+			if (player.bomb) symbols.push("💣");
+			for (const effect of player.deityEffects || []) {
+				if (effect?.emoji) symbols.push(effect.emoji);
+			}
+			const key = symbols.slice(0, 3).join("|");
+			const entity = this.playerEntities.get(player.id);
+			if (!entity || !key) {
+				this.clearPlayerStatusIcon(player.id);
+				continue;
+			}
+			const existing = this.playerStatusIcons.get(player.id);
+			if (existing && existing.key === key) continue;
+			this.clearPlayerStatusIcon(player.id);
+			const sprite = createEmojiStatusSprite(symbols.slice(0, 3));
+			sprite.position.set(0, PLAY_MODEL_SIZE * 1.95, 0);
+			sprite.renderOrder = 1000000;
+			entity.model.add(sprite);
+			this.playerStatusIcons.set(player.id, { sprite, key });
+		}
+	}
+
+	private clearPlayerStatusIcon(playerId: string) {
+		const existing = this.playerStatusIcons.get(playerId);
+		if (!existing) return;
+		existing.sprite.parent?.remove(existing.sprite);
+		const material = existing.sprite.material;
+		if (Array.isArray(material)) {
+			material.forEach((item) => {
+				item.map?.dispose();
+				item.dispose();
+			});
+		} else {
+			material.map?.dispose();
+			material.dispose();
+		}
+		this.playerStatusIcons.delete(playerId);
+	}
+
+	private clearAllPlayerStatusIcons() {
+		Array.from(this.playerStatusIcons.keys()).forEach((playerId) => this.clearPlayerStatusIcon(playerId));
+	}
+
 	private updateActiveSpeechBubbleLayout() {
 		if (this.activeSpeechBubbles.size === 0) return;
 
@@ -3405,6 +3463,37 @@ function createCSS2DObjectFromVue(rootComponent: Component, rootProps?: Record<s
 
 	// 返回CSS2DObject
 	return { css2DObject, appInstance, containerEl, unmount };
+}
+
+/** 生成头顶状态图标（emoji sprite），支持多个图标横向排列 */
+function createEmojiStatusSprite(symbols: string[]): THREE.Sprite {
+	const count = Math.max(1, symbols.length);
+	const cell = 128;
+	const canvas = document.createElement("canvas");
+	canvas.width = cell * count;
+	canvas.height = cell;
+	const context = canvas.getContext("2d");
+	if (context) {
+		context.clearRect(0, 0, canvas.width, canvas.height);
+		context.font = `${Math.floor(cell * 0.74)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+		context.textAlign = "center";
+		context.textBaseline = "middle";
+		symbols.forEach((symbol, index) => {
+			context.fillText(symbol, cell * index + cell / 2, cell / 2 + cell * 0.05);
+		});
+	}
+	const texture = new THREE.CanvasTexture(canvas);
+	texture.colorSpace = THREE.SRGBColorSpace;
+	texture.needsUpdate = true;
+	const material = new THREE.SpriteMaterial({
+		map: texture,
+		transparent: true,
+		depthTest: false,
+		depthWrite: false,
+	});
+	const sprite = new THREE.Sprite(material);
+	sprite.scale.set(0.4 * count, 0.4, 1);
+	return sprite;
 }
 
 function createThinkingSpinnerSprite(): THREE.Sprite {

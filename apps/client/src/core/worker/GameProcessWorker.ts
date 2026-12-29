@@ -30,6 +30,7 @@ import {
 	MapEvent,
 	MapItem,
 	MapMoveDirection,
+	DiceResult,
 	MapMovementSegment,
 	MapPath,
 	MapPathCanPass,
@@ -67,7 +68,7 @@ import {
 } from "@mine-monopoly/types";
 import { allRuntimeEnums } from "./runtime-enums";
 import { ButtonController } from "./ButtonController";
-import { buildFortuneCardNotice, createDeityEffect, drawFortuneCard } from "./deity-cards";
+import { buildFortuneCardNotice, createDeityEffect, createFortuneItem, drawFortuneCard, getFortuneCardDef, getFortuneItemDef } from "./deity-cards";
 
 import { Player, type MapMovementHistoryEntry } from "./class/Player";
 import { Property } from "./class/Property";
@@ -1899,7 +1900,13 @@ export class GameProcess implements IGameProcess {
 				}
 				this.setCurrentEventName(`${player.name} 正在掷骰子`);
 				const { dices } = payload;
-				const diceResult = dices.map((d) => d.roll());
+				let diceResult = dices.map((d) => d.roll());
+				if (player.remoteDiceTotal !== null && player.remoteDiceTotal !== undefined) {
+					// 遥控骰子：指定本次掷骰总点数
+					const targetTotal = player.remoteDiceTotal;
+					player.remoteDiceTotal = null;
+					diceResult = this.applyRemoteDiceTotal(dices, diceResult, targetTotal);
+				}
 
 				//向客户端发送骰子结果
 				const msgToRollDice: ServerSocketMessage = {
@@ -1938,6 +1945,11 @@ export class GameProcess implements IGameProcess {
 			player.commandBus.setHandler("player.round.end", async (payload) => {
 				this.eventBus.emit("player.round.end", { player });
 				return payload;
+			});
+
+			// 手牌道具卡使用（常驻监听，不阻塞回合阶段）
+			operationListener.on(player.id, OperateType.UseFortuneItem, (payload) => {
+				void this.handleUseFortuneItem(player.id, payload);
 			});
 		});
 
@@ -2159,6 +2171,15 @@ export class GameProcess implements IGameProcess {
 				}
 				await player.commandBus.execute({ type: "player.round.end", payload: { player } });
 				player.tickDeityEffects();
+				player.remoteDiceTotal = null;
+				if (player.tickBomb()) {
+					const bombDamage = Math.round(1500 * (this.currentMultiplier || 1));
+					const bombRes = await player.cost(bombDamage, MoneyTag.CARD);
+					this.msgNotifyBroadcast("error", `${player.name} 身上的定时炸弹爆炸了，损失 ${bombRes.actualCost}￥`);
+					this.gameLogBroadcast(
+						`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 身上的定时炸弹爆炸，损失 ${bombRes.actualCost}￥`,
+					);
+				}
 				this.gameDataBroadcast();
 			}
 
@@ -4287,6 +4308,25 @@ export class GameProcess implements IGameProcess {
 			this.gameLogBroadcast(
 				`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 抽到「${card.name}」：${card.effectText}`,
 			);
+		} else if (card.kind === "item") {
+			const itemDef = card.itemId ? getFortuneItemDef(card.itemId) : undefined;
+			if (itemDef) {
+				const item = createFortuneItem(itemDef);
+				if (player.addFortuneItem(item)) {
+					this.gameLogBroadcast(
+						`${this.createGameLinkItem(GameLinkItem.Player, player.id)} 抽到道具卡「${card.name}」，已加入手牌`,
+					);
+					this.messageNotify([player.id], {
+						type: "success",
+						content: `获得道具卡「${card.name}」，可在自己的回合点击使用`,
+					});
+				} else {
+					this.messageNotify([player.id], {
+						type: "warning",
+						content: `道具栏已满（最多 4 张），错失「${card.name}」`,
+					});
+				}
+			}
 		} else if (card.cash) {
 			const amount = Math.abs(Math.round(card.cash * this.currentMultiplier));
 			if (card.cash > 0) {
@@ -4304,6 +4344,184 @@ export class GameProcess implements IGameProcess {
 		this.gameDataBroadcast();
 		await this.waitIfPaused();
 		await this.sleep(1600);
+	}
+
+	/** 将遥控骰子指定的总点数分配到各颗骰子上 */
+	private applyRemoteDiceTotal(
+		dices: Array<{ diceValues?: number[] }>,
+		diceResult: DiceResult[],
+		total: number,
+	): DiceResult[] {
+		const faces = dices.map((d) =>
+			Array.isArray(d.diceValues) && d.diceValues.length > 0
+				? [...d.diceValues].sort((a, b) => a - b)
+				: [1, 2, 3, 4, 5, 6],
+		);
+		if (faces.length === 0) return diceResult;
+		const mins = faces.map((f) => f[0]);
+		const maxs = faces.map((f) => f[f.length - 1]);
+		const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
+		const clamped = Math.max(sum(mins), Math.min(sum(maxs), Math.round(total)));
+		let remaining = clamped;
+		const chosen: number[] = [];
+		for (let i = 0; i < faces.length; i++) {
+			const restMin = sum(mins.slice(i + 1));
+			const restMax = sum(maxs.slice(i + 1));
+			const lo = Math.max(mins[i], remaining - restMax);
+			const hi = Math.min(maxs[i], remaining - restMin);
+			const value = faces[i].find((v) => v >= lo && v <= hi) ?? faces[i][faces[i].length - 1];
+			chosen.push(value);
+			remaining -= value;
+		}
+		return diceResult.map((r, i) => ({ ...r, result: chosen[i] ?? r.result }));
+	}
+
+	/** 统计各骰子可摇出的总点数范围 */
+	private getDiceTotalRange(player: Player): { min: number; max: number; values: number[] } {
+		const dices = player.dices || [];
+		const faces = dices.map((d) => {
+			const list = Array.isArray((d as any).diceValues) && (d as any).diceValues.length > 0 ? (d as any).diceValues : [1, 2, 3, 4, 5, 6];
+			return (Array.from(new Set<number>(list)).sort((a, b) => a - b)) as number[];
+		});
+		if (faces.length === 0) return { min: 1, max: 6, values: [1, 2, 3, 4, 5, 6] };
+		let sums = new Set<number>([0]);
+		for (const face of faces) {
+			const next = new Set<number>();
+			for (const s of sums) for (const v of face) next.add(s + v);
+			sums = next;
+		}
+		const values = Array.from(sums).sort((a, b) => a - b);
+		return { min: values[0], max: values[values.length - 1], values };
+	}
+
+	/** 处理手牌道具卡使用 */
+	private async handleUseFortuneItem(
+		playerId: string,
+		payload: { itemId?: string; targetId?: string; value?: number } | undefined,
+	): Promise<void> {
+		const player = this.players.get(playerId);
+		if (!player || player.isBankrupted || !payload?.itemId) return;
+		const fail = (content: string) => {
+			this.messageNotify([player.id], { type: "error", content });
+		};
+		if (this.currentRoundPlayer?.id !== player.id) {
+			fail("现在不是你的回合，无法使用道具卡");
+			return;
+		}
+		const item = player.fortuneItems?.find((i) => i.id === payload.itemId);
+		if (!item) {
+			fail("未找到该道具卡");
+			return;
+		}
+		const targetPlayer = payload.targetId ? this.players.get(payload.targetId) : undefined;
+		const multiplier = this.currentMultiplier || 1;
+
+		// 前置校验（校验失败不消耗道具卡）
+		if (item.itemId === "remote_dice") {
+			const range = this.getDiceTotalRange(player);
+			if (payload.value === undefined || !range.values.includes(Number(payload.value))) {
+				fail(`请输入有效的骰子总点数（${range.min}~${range.max}）`);
+				return;
+			}
+		} else if (item.itemId === "demolition") {
+			if (!targetPlayer || targetPlayer.id === player.id || targetPlayer.isBankrupted) {
+				fail("请选择一名对手作为拆除目标");
+				return;
+			}
+			const hasBomb = Boolean(targetPlayer.bomb);
+			const targetProperty = targetPlayer.properties
+				?.filter((p) => p.level > 0)
+				.sort((a, b) => b.level - a.level)[0];
+			if (!hasBomb && !targetProperty) {
+				fail(`${targetPlayer.name} 身上没有炸弹，也没有可拆除的房产`);
+				return;
+			}
+		} else if (item.itemId === "tax_card") {
+			if (!targetPlayer || targetPlayer.id === player.id || targetPlayer.isBankrupted) {
+				fail("请选择一名对手作为查税目标");
+				return;
+			}
+			const taxAmount = Math.min(Math.floor(targetPlayer.money * 0.1), Math.round(2000 * multiplier));
+			if (taxAmount <= 0) {
+				fail(`${targetPlayer.name} 身上没有现金可以征税`);
+				return;
+			}
+		} else if (item.itemId === "time_bomb") {
+			if (!targetPlayer || targetPlayer.id === player.id || targetPlayer.isBankrupted) {
+				fail("请选择一名对手作为炸弹目标");
+				return;
+			}
+		}
+
+		// 消耗道具卡
+		player.takeFortuneItem(item.id);
+		const playerLink = this.createGameLinkItem(GameLinkItem.Player, player.id);
+
+		switch (item.itemId) {
+			case "remote_dice": {
+				const total = Number(payload.value);
+				player.remoteDiceTotal = total;
+				this.gameLogBroadcast(`${playerLink} 使用了「遥控骰子」，本次掷骰总点数设为 ${total}`);
+				this.messageNotify([player.id], { type: "success", content: `遥控骰子生效：本次掷骰总点数为 ${total}` });
+				break;
+			}
+			case "demolition": {
+				const target = targetPlayer!;
+				const targetLink = this.createGameLinkItem(GameLinkItem.Player, target.id);
+				if (target.bomb) {
+					target.clearBomb();
+					this.msgNotifyBroadcast("info", `${player.name} 用拆除卡拆除了 ${target.name} 身上的定时炸弹`);
+					this.gameLogBroadcast(`${playerLink} 使用「拆除卡」拆除了 ${targetLink} 身上的定时炸弹`);
+				} else {
+					const prop = target.properties
+						.filter((p) => p.level > 0)
+						.sort((a, b) => b.level - a.level)[0];
+					if (prop) {
+						await prop.levelDown();
+						this.msgNotifyBroadcast("info", `${player.name} 用拆除卡拆除了 ${target.name} 的「${prop.name}」1 级房屋`);
+						this.gameLogBroadcast(
+							`${playerLink} 使用「拆除卡」拆除了 ${targetLink} 的 ${this.createGameLinkItem(GameLinkItem.Property, prop.id)} 1 级房屋`,
+						);
+					}
+				}
+				break;
+			}
+			case "robot_doll": {
+				player.removeDeityEffects(["misfortune_god", "thief_god"]);
+				const hadBomb = player.clearBomb();
+				const landGodCard = getFortuneCardDef("land_god");
+				if (landGodCard) player.addDeityEffect(createDeityEffect(landGodCard, 2));
+				this.msgNotifyBroadcast(
+					"success",
+					`${player.name} 使用了机器娃娃，清除了负面状态与炸弹${hadBomb ? "，并拆除了定时炸弹" : ""}，获得 2 回合土地神护佑`,
+				);
+				this.gameLogBroadcast(`${playerLink} 使用了「机器娃娃」，清除负面状态并获得 2 回合土地神护佑`);
+				break;
+			}
+			case "tax_card": {
+				const target = targetPlayer!;
+				const taxAmount = Math.min(Math.floor(target.money * 0.1), Math.round(2000 * multiplier));
+				const res = await target.cost(taxAmount, MoneyTag.CARD, player);
+				await player.gain(res.actualCost, MoneyTag.CARD, target);
+				this.msgNotifyBroadcast("info", `${player.name} 用查税卡向 ${target.name} 征收了 ${res.actualCost}￥税款`);
+				this.gameLogBroadcast(
+					`${playerLink} 使用「查税卡」向 ${this.createGameLinkItem(GameLinkItem.Player, target.id)} 征收了 ${res.actualCost}￥`,
+				);
+				break;
+			}
+			case "time_bomb": {
+				const target = targetPlayer!;
+				target.setBomb(3);
+				this.msgNotifyBroadcast("warning", `${player.name} 在 ${target.name} 身上安放了定时炸弹（3 回合后爆炸）`);
+				this.gameLogBroadcast(
+					`${playerLink} 使用「定时炸弹」放在了 ${this.createGameLinkItem(GameLinkItem.Player, target.id)} 身上（3 回合后爆炸）`,
+				);
+				break;
+			}
+			default:
+				break;
+		}
+		this.gameDataBroadcast();
 	}
 
 	public async requestAIDecision(playerId: string, prompt: AIDecisionPrompt): Promise<AIDecisionSelection | null> {

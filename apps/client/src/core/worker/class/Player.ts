@@ -14,6 +14,8 @@ import {
 	IProperty,
 	MoneyTag,
 	MoneyTagType,
+	FortuneItemInfo,
+	PlayerBombInfo,
 	MapMoveDirection,
 	PlayerCommandMap,
 	PlayerInfo,
@@ -52,6 +54,12 @@ export class Player implements IPlayer {
 	public chanceCards: IChanceCard[] = [];
 	/** 随机事件卡附身状态（财神/衰神等，纯 JSON 便于同步与存档） */
 	public deityEffects: DeityEffect[] = [];
+	/** 手牌道具卡（遥控骰子、拆除卡等） */
+	public fortuneItems: FortuneItemInfo[] = [];
+	/** 自己身上的定时炸弹 */
+	public bomb: PlayerBombInfo | null = null;
+	/** 遥控骰子设置的本次掷骰总点数（仅当前回合有效） */
+	public remoteDiceTotal: number | null = null;
 	/** @deprecated 仅用于旧 effectCode、旧存档和线性地图兼容；图移动以 positionMapItemId 为准。 */
 	public positionIndex: number;
 	/** 玩家当前位置的唯一运行时真相。 */
@@ -372,6 +380,74 @@ export class Player implements IPlayer {
 		}
 	}
 
+	/** 清除指定卡组标识的附身状态（机器娃娃等） */
+	public removeDeityEffects(slugs: string[]): void {
+		if (!this.deityEffects) return;
+		this.deityEffects = this.deityEffects.filter((e) => !slugs.includes(e.slug));
+		this.syncDeityBuffs();
+	}
+
+	/** 添加手牌道具卡（上限 4 张） */
+	public addFortuneItem(item: FortuneItemInfo): boolean {
+		if (!this.fortuneItems) this.fortuneItems = [];
+		if (this.fortuneItems.length >= 4) return false;
+		this.fortuneItems.push(item);
+		return true;
+	}
+
+	/** 取出手牌中的道具卡（使用后消耗） */
+	public takeFortuneItem(id: string): FortuneItemInfo | undefined {
+		if (!this.fortuneItems) return undefined;
+		const index = this.fortuneItems.findIndex((item) => item.id === id);
+		if (index < 0) return undefined;
+		const [item] = this.fortuneItems.splice(index, 1);
+		return item;
+	}
+
+	/** 放置/更新定时炸弹 */
+	public setBomb(remainingRounds: number): void {
+		this.bomb = { remainingRounds };
+		this.syncBombBuff();
+	}
+
+	/** 拆除定时炸弹 */
+	public clearBomb(): boolean {
+		if (!this.bomb) return false;
+		this.bomb = null;
+		this.syncBombBuff();
+		return true;
+	}
+
+	/** 回合结束时递减炸弹倒计时，归零返回 true 表示引爆 */
+	public tickBomb(): boolean {
+		if (!this.bomb) return false;
+		this.bomb.remainingRounds -= 1;
+		if (this.bomb.remainingRounds <= 0) {
+			this.bomb = null;
+			this.syncBombBuff();
+			return true;
+		}
+		this.syncBombBuff();
+		return false;
+	}
+
+	/** 同步定时炸弹状态到 BUFF 面板 */
+	public syncBombBuff(): void {
+		if (!this.buffManager) return;
+		this.buffManager.removeByTag("bomb");
+		if (this.bomb) {
+			this.buffManager.addBuff({
+				id: `bomb-${this.id}`,
+				name: "💣 定时炸弹",
+				description: `${this.bomb.remainingRounds} 回合后爆炸，损失 1500 × 通胀倍率（可用拆除卡/机器娃娃拆除）`,
+				source: "道具卡",
+				triggerTiming: "回合",
+				triggerTimes: this.bomb.remainingRounds,
+				tags: ["bomb", "curse"],
+			});
+		}
+	}
+
 	public isAIThinking(): boolean {
 		return this.aiThinkingRequestCount > 0;
 	}
@@ -408,6 +484,7 @@ export class Player implements IPlayer {
 			"aiThinkingRequestCount",
 			"movementHistory", "returnFromMapItemId",
 			"exportData",
+			"remoteDiceTotal",
 		]);
 
 		const playerInfo: PlayerInfo & Record<string, any> = {
@@ -606,8 +683,12 @@ export class Player implements IPlayer {
 		// 修饰器恢复 — 新签名: restoreModifiers(snaps, mapData)
 		(this.modifierManager as any).restoreModifiers(snapshot.modifiers, gameProcess?.mapData);
 
-		// 随机事件附身 BUFF 展示恢复
+		// 随机事件附身 / 道具卡 / 炸弹展示恢复
 		if (!this.deityEffects) this.deityEffects = [];
+		if (!this.fortuneItems) this.fortuneItems = [];
+		if (this.bomb === undefined) this.bomb = null;
+		if (this.remoteDiceTotal === undefined) this.remoteDiceTotal = null;
 		this.syncDeityBuffs();
+		this.syncBombBuff();
 	}
 }

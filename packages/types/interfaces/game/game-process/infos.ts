@@ -91,6 +91,61 @@ export interface PlayerInfo {
 
 	/** 玩家信息展示 UI Schema */
 	infoDisplay: UISchema;
+
+	/** 随机事件附身状态（财神/衰神等） */
+	deityEffects?: DeityEffectInfo[];
+
+	/** 手牌道具卡（遥控骰子、拆除卡等） */
+	fortuneItems?: FortuneItemInfo[];
+
+	/** 身上的定时炸弹（若有） */
+	bomb?: PlayerBombInfo | null;
+}
+
+/** 附身状态信息 */
+export interface DeityEffectInfo {
+	/** 实例 ID */
+	id: string;
+	/** 卡组标识 */
+	slug: string;
+	name: string;
+	emoji: string;
+	color: string;
+	description: string;
+	/** 收钱倍率 */
+	gainMultiplier: number;
+	/** 付钱倍率 */
+	loseMultiplier: number;
+	/** 过路费倍率，0 为免付 */
+	tollMultiplier: number;
+	/** 剩余回合数 */
+	remainingRounds: number;
+	tags: string[];
+}
+
+/** 道具卡目标类型：无目标 / 选择对手 / 选择骰子点数 */
+export type FortuneItemTargetType = "none" | "player" | "dice";
+
+/** 手牌道具卡信息 */
+export interface FortuneItemInfo {
+	/** 实例 ID */
+	id: string;
+	/** 道具卡类型 ID */
+	itemId: string;
+	name: string;
+	emoji: string;
+	color: string;
+	accent: string;
+	description: string;
+	/** 效果说明 */
+	effectText: string;
+	targetType: FortuneItemTargetType;
+}
+
+/** 玩家身上的定时炸弹 */
+export interface PlayerBombInfo {
+	/** 剩余回合数，归零时爆炸 */
+	remainingRounds: number;
 }
 
 /**
