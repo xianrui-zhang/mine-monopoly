@@ -72,6 +72,22 @@ const saveDialogVisible = ref(false);
 const saveRecords = ref<SaveRecord[]>([]);
 const switchingMap = ref(false);
 
+/** 选角目标以外玩家已占用的角色（角色 id -> 占用者昵称），用于禁用重复选择 */
+const roleOccupants = computed(() => {
+	const occupants: Record<string, string> = {};
+	for (const user of roomInfoStore.userList) {
+		if (!user.roleId || user.isSpectator || user.userId === roleTargetUserId.value) continue;
+		occupants[user.roleId] = user.username;
+	}
+	return occupants;
+});
+const rolePickerList = computed(() =>
+	roleList.value.map((role) => {
+		const occupantName = roleOccupants.value[role.id] || "";
+		return { ...role, occupantName, disabled: Boolean(occupantName) };
+	}),
+);
+
 const MAP_CACHE_NAME = "mine-monopoly-default-map";
 const DEFAULT_MAP_NAME = "非常好地图";
 const DEFAULT_MAP_FILE_NAME = "非常好地图.fpmap";
@@ -425,12 +441,15 @@ function handleGameStart() {
 				<ItemSelector
 					:column="3"
 					:multiple="false"
-					:item-list="roleList"
+					:item-list="rolePickerList"
 					key-name="id"
 					v-model:selected-key="tempRoleSelectedId"
 				>
 					<template #item="role">
-						<RolePreviewer :role="role" />
+						<div class="role-option" :class="{ 'is-occupied': role.disabled }">
+							<RolePreviewer :role="role" />
+							<div v-if="role.occupantName" class="role-occupied-tag">已被 {{ role.occupantName }} 选择</div>
+						</div>
 					</template>
 				</ItemSelector>
 			</template>
@@ -497,4 +516,28 @@ function handleGameStart() {
 
 <style lang="scss" scoped>
 @use "../shared/room-lobby.scss";
+
+.role-option {
+	position: relative;
+
+	&.is-occupied {
+		opacity: 0.8;
+	}
+
+	.role-occupied-tag {
+		position: absolute;
+		left: 50%;
+		bottom: 0.6rem;
+		transform: translateX(-50%);
+		padding: 0.25rem 0.7rem;
+		border-radius: 999px;
+		background: rgba(185, 28, 28, 0.92);
+		color: #fff;
+		font-size: 0.85rem;
+		font-weight: 700;
+		white-space: nowrap;
+		z-index: 110;
+		box-shadow: 0 0.2rem 0.5rem rgba(0, 0, 0, 0.3);
+	}
+}
 </style>

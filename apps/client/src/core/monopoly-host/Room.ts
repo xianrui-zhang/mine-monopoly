@@ -315,14 +315,34 @@ export class Room {
 		return Room.AI_COLOR_PALETTE[Math.floor(Math.random() * Room.AI_COLOR_PALETTE.length)];
 	}
 
-	private getRandomRoleId(): string | null {
+	/** 收集房间内已被占用的角色（可排除指定玩家自身） */
+	private getUsedRoleIds(excludeUserIds: string[] = []): Set<string> {
+		const excluded = new Set(excludeUserIds);
+		const used = new Set<string>();
+		for (const userId of this.getParticipatingHumanUserIds()) {
+			if (excluded.has(userId)) continue;
+			const roleId = this.userList.get(userId)?.roleId;
+			if (roleId) used.add(roleId);
+		}
+		for (const [userId, aiUser] of this.aiUserList) {
+			if (excluded.has(userId) || !aiUser.roleId) continue;
+			used.add(aiUser.roleId);
+		}
+		return used;
+	}
+
+	private getRandomRoleId(excludeUserIds: string[] = []): string | null {
 		const roles = useMapData().roles;
 		if (roles.length === 0) return null;
-		return roles[Math.floor(Math.random() * roles.length)]?.id ?? null;
+		// 优先随机未被占用的角色，角色数量不足时才允许复用，避免不同玩家拿到相同角色
+		const used = this.getUsedRoleIds(excludeUserIds);
+		const available = roles.filter((role) => !used.has(role.id));
+		const pool = available.length > 0 ? available : roles;
+		return pool[Math.floor(Math.random() * pool.length)]?.id ?? null;
 	}
 
 	private assignRandomRoleToAiUser(aiUser: UserInRoomInfo): boolean {
-		const roleId = this.getRandomRoleId();
+		const roleId = this.getRandomRoleId([aiUser.userId]);
 		if (!roleId) return false;
 		aiUser.roleId = roleId;
 		aiUser.isReady = true;
@@ -338,6 +358,8 @@ export class Room {
 	public randomizeAiRoles(targetUserId?: string): boolean {
 		const targets = targetUserId ? [this.aiUserList.get(targetUserId)].filter(Boolean) : Array.from(this.aiUserList.values());
 		if (targets.length === 0) return false;
+		// 重新随机前先清空待分配目标，避免占着旧角色导致继续分到重复角色
+		for (const aiUser of targets) aiUser!.roleId = "";
 		for (const aiUser of targets) {
 			if (!this.assignRandomRoleToAiUser(aiUser!)) {
 				return false;
@@ -351,14 +373,18 @@ export class Room {
 	public randomizeRolesForAllPlayers(): boolean {
 		if (useMapData().roles.length === 0) return false;
 
-		for (const userId of this.getParticipatingHumanUserIds()) {
-			const user = this.userList.get(userId);
+		const targets: UserInRoomInfo[] = [
+			...this.getParticipatingHumanUserIds().flatMap((userId) => {
+				const user = this.userList.get(userId);
+				return user ? [user] : [];
+			}),
+			...Array.from(this.aiUserList.values()),
+		];
+		for (const user of targets) user.roleId = "";
+		for (const user of targets) {
 			const roleId = this.getRandomRoleId();
-			if (!user || !roleId) return false;
+			if (!roleId) return false;
 			user.roleId = roleId;
-		}
-		for (const aiUser of this.aiUserList.values()) {
-			if (!this.assignRandomRoleToAiUser(aiUser)) return false;
 		}
 
 		this.roomInfoBroadcast();
@@ -1018,14 +1044,13 @@ export class Room {
 
 	public changeRole(_userId: string, roleId: string): { success: boolean; error?: string } {
 		const user = this.userList.get(_userId);
-		if (user) {
-			user.roleId = roleId;
-			this.roomInfoBroadcast();
-			return { success: true };
+		const aiUser = user ? undefined : this.aiUserList.get(_userId);
+		const target = user ?? aiUser;
+		if (!target) return { success: false, error: "玩家不存在" };
+		if (roleId && this.getUsedRoleIds([_userId]).has(roleId)) {
+			return { success: false, error: "该角色已被其他玩家选择" };
 		}
-		const aiUser = this.aiUserList.get(_userId);
-		if (!aiUser) return { success: false, error: "玩家不存在" };
-		aiUser.roleId = roleId;
+		target.roleId = roleId;
 		this.roomInfoBroadcast();
 		return { success: true };
 	}

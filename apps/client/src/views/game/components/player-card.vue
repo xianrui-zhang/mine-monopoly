@@ -105,23 +105,31 @@ watch(
 
 	& > .turn-badge {
 		position: absolute;
-		top: -0.45rem;
+		top: -0.6rem;
 		right: 0.6rem;
 		z-index: 2;
-		padding: 0.18rem 0.55rem;
+		padding: 0.22rem 0.65rem;
 		border-radius: 999px;
 		background-color: var(--fp-color-tertiary);
 		background-image: var(--fp-texture-felt);
 		color: #ffffff;
-		font-size: 0.75rem;
+		font-size: 0.95rem;
+		font-weight: 700;
 		line-height: 1.2;
 		text-shadow: var(--fp-text-shadow-surround);
 		white-space: nowrap;
+		animation: turn-badge-pulse 1.6s ease-in-out infinite;
+		@keyframes turn-badge-pulse {
+			50% {
+				transform: scale(1.08);
+			}
+		}
 	}
 
 	&.round_mark {
-		outline: 0.18rem solid var(--fp-color-tertiary);
+		outline: 0.28rem solid var(--fp-color-tertiary);
 		outline-offset: 0;
+		box-shadow: 0 0 0.9rem rgba(255, 196, 0, 0.75);
 	}
 
 	&.is_bankrupted {

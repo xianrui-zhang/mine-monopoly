@@ -70,6 +70,14 @@ import FortuneItemBar from "./components/fortune-item-bar.vue";
 
 	const currentPlayerId = computed(() => getCurrentClientPlayerId());
 	const gameDataState = computed(() => gameDataStore.$state);
+	/** 当前回合玩家昵称：右下操作面板用来提示现在轮到谁操作 */
+	const currentTurnPlayerName = computed(() => {
+		const player = gameDataStore.players.find((player) => player.id === gameDataStore.currentPlayerIdInRound);
+		return player?.user?.username || "";
+	});
+	const buttonsPanelTitle = computed(() =>
+		currentTurnPlayerName.value ? `轮到 ${currentTurnPlayerName.value} 操作` : "操作面板",
+	);
 
 	let socketClient: MonopolyClient;
 	let gameRenderer: GameRenderer | null;
@@ -287,7 +295,7 @@ import FortuneItemBar from "./components/fortune-item-bar.vue";
 				<!-- 游戏按钮面板：包含骰子按钮和动态按钮 -->
 				<GameButtonsPanel
 					:player-id="currentPlayerId"
-					title="操作面板"
+					:title="buttonsPanelTitle"
 					:spectator-message="amISpectator ? '你正在旁观本局，游戏操作将完全由 AI 自行完成。' : ''"
 					@rollDice="handleRollDice"
 				/>

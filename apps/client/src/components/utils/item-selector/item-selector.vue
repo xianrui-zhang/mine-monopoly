@@ -33,6 +33,7 @@ const isItemSelected = (itemId: string): boolean => {
 };
 
 function handleItemClick(item: any) {
+	if (item.disabled) return;
 	const itemId: string = item[props.keyName];
 	let currentList = (Array.isArray(props.selectedKey) ? [...toRaw(props.selectedKey)] : []) as string[];
 
@@ -68,6 +69,7 @@ function handleItemClick(item: any) {
 			@click="handleItemClick(item)"
 			:class="{
 				'is-selected': isItemSelected(item[keyName]),
+				'is-disabled': item.disabled,
 				'show-border': (!item.display && !!slots.item) || (!!item.display && typeof item.display !== 'string'),
 			}"
 		>
@@ -138,6 +140,18 @@ function handleItemClick(item: any) {
 			box-shadow:
 				0 0.25rem 0.5rem rgba(0, 0, 0, 0.1),
 				0 0 0 0.0625rem var(--fp-color-primary); // 增加主题色外圈
+		}
+
+		// 禁用/已被占用状态
+		&.is-disabled {
+			opacity: 0.55;
+			filter: grayscale(0.65);
+			cursor: not-allowed;
+
+			&:hover {
+				box-shadow: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.05);
+				transform: none;
+			}
 		}
 
 		// 选中图标角标

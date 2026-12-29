@@ -87,7 +87,8 @@ onUnmounted(() => {
 }
 
 .panel-title {
-	font-size: 0.9rem;
+	font-size: 1.05rem;
+	font-weight: 700;
 	color: var(--fp-color-text-secondary);
 	text-align: center;
 	margin-bottom: 0.6rem;

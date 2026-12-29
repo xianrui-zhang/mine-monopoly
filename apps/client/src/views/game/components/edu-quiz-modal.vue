@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { FPMessage } from "@mine-monopoly/ui";
 import { GameEventType } from "@mine-monopoly/types";
 import { useEduQuiz } from "@src/store/edu-quiz";
+import { useRoomInfo } from "@src/store";
+import { useGameData } from "@src/store/game";
 import { useMonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
 import useEventBus from "@src/utils/event-bus";
 import { configLabel, gradeLabel, volumeLabel } from "@src/utils/edu/mybank";
@@ -15,6 +17,16 @@ const scopeLabel = computed(() =>
 		? `${question.value.subjectLabel} · ${gradeLabel(question.value.grade)} · ${volumeLabel(question.value.volume)}`
 		: configLabel(quizStore.config),
 );
+const gameDataStore = useGameData();
+const roomInfoStore = useRoomInfo();
+/** 当前答题玩家昵称，避免小朋友不知道轮到谁答题 */
+const playerName = computed(() => {
+	const playerId = active.value?.playerId;
+	if (!playerId) return "";
+	const fromGame = gameDataStore.players.find((player) => player.id === playerId)?.user?.username;
+	if (fromGame) return fromGame;
+	return roomInfoStore.userList.find((user) => user.userId === playerId)?.username || "";
+});
 /** 答错后的醒目结果弹窗：先在题面短暂展示正确选项，再切换为大号提示，需玩家点击确认 */
 const wrongDialogVisible = ref(false);
 
@@ -70,7 +82,7 @@ function handleSelect(index: number) {
 	if (result.correct) {
 		submitAnswer(true);
 		// 答对后可点「去掷骰子」直接掷骰，不点时稍后自动关闭弹窗、回到棋盘自行操作
-		scheduleClose(2500);
+		scheduleClose(4000);
 		return;
 	}
 	// 答错：先让选项的对错颜色停留片刻，再弹出醒目的大号错误弹窗；
@@ -150,6 +162,7 @@ onBeforeUnmount(() => {
 			>
 				<div class="edu-wrong-emoji" aria-hidden="true">❌</div>
 				<div class="edu-wrong-title">回答错误！</div>
+				<div v-if="playerName" class="edu-wrong-who">{{ playerName }} 答错了</div>
 				<div class="edu-wrong-main">本回合不能掷骰子了</div>
 				<div class="edu-wrong-sub">答对才能掷骰子，轮到下一位玩家啦～</div>
 				<div v-if="question" class="edu-wrong-answer">
@@ -163,6 +176,12 @@ onBeforeUnmount(() => {
 				<div class="edu-quiz-head">
 					<span class="edu-quiz-badge">📚 我的题库 · 答对才能掷骰子</span>
 					<span class="edu-quiz-scope">{{ scopeLabel }}</span>
+				</div>
+
+				<div v-if="playerName" class="edu-quiz-player">
+					<span class="edu-quiz-player-label">轮到</span>
+					<span class="edu-quiz-player-name">{{ playerName }}</span>
+					<span class="edu-quiz-player-label">答题</span>
 				</div>
 
 				<template v-if="question">
@@ -254,6 +273,31 @@ onBeforeUnmount(() => {
 		border-radius: 0.4rem;
 		padding: 0.15rem 0.45rem;
 		white-space: nowrap;
+	}
+}
+
+.edu-quiz-player {
+	display: flex;
+	align-items: baseline;
+	justify-content: center;
+	gap: 0.35rem;
+	margin-bottom: 0.5rem;
+	padding: 0.45rem 0.6rem;
+	border-radius: 0.6rem;
+	background: rgba(59, 91, 219, 0.1);
+	border: 0.125rem solid rgba(59, 91, 219, 0.35);
+
+	.edu-quiz-player-label {
+		font-size: 1.1rem;
+		font-weight: 700;
+		color: #374151;
+	}
+
+	.edu-quiz-player-name {
+		font-size: 1.55rem;
+		font-weight: 900;
+		color: var(--fp-color-primary, #3b5bdb);
+		line-height: 1.2;
 	}
 }
 
@@ -452,6 +496,12 @@ onBeforeUnmount(() => {
 	font-weight: 800;
 	color: #dc2626;
 	line-height: 1.2;
+}
+
+.edu-wrong-who {
+	font-size: 1.15rem;
+	font-weight: 700;
+	color: #6b7280;
 }
 
 .edu-wrong-main {
