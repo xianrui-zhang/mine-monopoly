@@ -171,6 +171,10 @@
 			font-size: 0.8rem;
 			padding: 0.6rem 1.2rem;
 			border-radius: 0.6rem;
+			&:disabled {
+				opacity: 0.6;
+				cursor: progress;
+			}
 			&.nomap:not([disabled]) {
 				background-color: var(--fp-color-secondary);
 				animation: identifier 1.5s infinite ease-in-out;

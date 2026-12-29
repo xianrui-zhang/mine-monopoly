@@ -331,6 +331,15 @@ export class MonopolyClient {
 		});
 	}
 
+	/** 确认随机事件卡（玩家看清卡片后点击继续，Worker 才会进入答题/掷骰等下一阶段） */
+	public ackFortuneCard(timeoutId: string) {
+		this.sendMsg({
+			type: SocketMsgType.Operation,
+			source: SocketMsgSource.Client,
+			data: { operateType: OperateType.FortuneCardAck, data: { timeoutId } },
+		});
+	}
+
 	/** 使用手牌道具卡（遥控骰子、拆除卡等） */
 	public useFortuneItem(itemId: string, targetId?: string, value?: number) {
 		this.sendMsg({

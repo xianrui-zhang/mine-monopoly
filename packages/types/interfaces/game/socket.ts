@@ -35,6 +35,10 @@ export interface FortuneCardNotice {
 	playerId: string;
 	playerName: string;
 	duration: number;
+	/** 本次卡片演出的校验 ID（仅需要玩家确认时携带） */
+	timeoutId?: string;
+	/** 是否需要等待玩家点击确认后再继续回合流程（回答时需回传 timeoutId） */
+	waitForAck?: boolean;
 }
 
 /**
@@ -1168,6 +1172,12 @@ export interface PlayerOperationResult {
 		timeoutId?: string;
 		/** 是否答对 */
 		correct: boolean;
+	};
+
+	/** 随机事件卡确认（玩家看清卡片后点击继续） */
+	[OperateType.FortuneCardAck]: {
+		/** 本次随机事件卡的唯一 ID */
+		timeoutId?: string;
 	};
 
 	/** 使用手牌道具卡 */

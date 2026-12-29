@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { FPMessage } from "@mine-monopoly/ui";
 import { GameEventType } from "@mine-monopoly/types";
 import { useEduQuiz } from "@src/store/edu-quiz";
@@ -15,6 +15,16 @@ const scopeLabel = computed(() =>
 		? `${question.value.subjectLabel} · ${gradeLabel(question.value.grade)} · ${volumeLabel(question.value.volume)}`
 		: configLabel(quizStore.config),
 );
+/** 答错后的醒目结果弹窗：先在题面短暂展示正确选项，再切换为大号提示，需玩家点击确认 */
+const wrongDialogVisible = ref(false);
+
+// 新的答题请求或弹窗关闭时复位错误弹窗状态
+watch(
+	() => quizStore.active?.timeoutId ?? null,
+	() => {
+		wrongDialogVisible.value = false;
+	},
+);
 
 let closeTimer: number | undefined;
 
@@ -28,6 +38,7 @@ function clearCloseTimer() {
 function scheduleClose(delay: number) {
 	clearCloseTimer();
 	closeTimer = window.setTimeout(() => {
+		closeTimer = undefined;
 		quizStore.close();
 	}, delay);
 }
@@ -55,9 +66,28 @@ function handleSelect(index: number) {
 	if (!current || current.resolved) return;
 	const result = quizStore.answer(index);
 	if (!result) return;
-	submitAnswer(result.correct);
-	// 答对后可点「去掷骰子」直接掷骰，不点时稍后自动关闭弹窗、回到棋盘自行操作
-	scheduleClose(result.correct ? 2500 : 3200);
+	clearCloseTimer();
+	if (result.correct) {
+		submitAnswer(true);
+		// 答对后可点「去掷骰子」直接掷骰，不点时稍后自动关闭弹窗、回到棋盘自行操作
+		scheduleClose(2500);
+		return;
+	}
+	// 答错：先让选项的对错颜色停留片刻，再弹出醒目的大号错误弹窗；
+	// 玩家点确认前不向 Worker 提交失败结果，避免本地派对交接弹窗抢在错误提示之前出现。
+	closeTimer = window.setTimeout(() => {
+		closeTimer = undefined;
+		wrongDialogVisible.value = true;
+	}, 1200);
+}
+
+/** 答错弹窗点「我知道啦」：此时才向 Worker 提交失败，本回合跳过并轮到下一位 */
+function handleConfirmWrong() {
+	const current = quizStore.active;
+	if (!current || current.correct !== false) return;
+	clearCloseTimer();
+	submitAnswer(false);
+	quizStore.close();
 }
 
 function handleSkip() {
@@ -110,7 +140,26 @@ onBeforeUnmount(() => {
 <template>
 	<teleport to="body">
 		<div v-if="active" class="edu-quiz-overlay" role="dialog" aria-modal="true" aria-label="我的题库答题">
-			<div class="edu-quiz-card">
+			<!-- 答错结果弹窗：大号醒目提示，需玩家点击确认后才轮到下一位 -->
+			<div
+				v-if="active.resolved && active.correct === false && wrongDialogVisible"
+				class="edu-quiz-card edu-wrong-card"
+				role="alertdialog"
+				aria-modal="true"
+				aria-label="回答错误，本回合不能掷骰子"
+			>
+				<div class="edu-wrong-emoji" aria-hidden="true">❌</div>
+				<div class="edu-wrong-title">回答错误！</div>
+				<div class="edu-wrong-main">本回合不能掷骰子了</div>
+				<div class="edu-wrong-sub">答对才能掷骰子，轮到下一位玩家啦～</div>
+				<div v-if="question" class="edu-wrong-answer">
+					<span class="edu-wrong-answer-label">正确答案</span>
+					<span class="edu-wrong-answer-text">{{ question.answer }}</span>
+					<div v-if="question.tip" class="edu-wrong-tip">{{ question.tip }}</div>
+				</div>
+				<button type="button" class="edu-wrong-confirm" @click="handleConfirmWrong">我知道啦</button>
+			</div>
+			<div v-else class="edu-quiz-card">
 				<div class="edu-quiz-head">
 					<span class="edu-quiz-badge">📚 我的题库 · 答对才能掷骰子</span>
 					<span class="edu-quiz-scope">{{ scopeLabel }}</span>
@@ -362,5 +411,115 @@ onBeforeUnmount(() => {
 	color: #b91c1c;
 	font-size: 0.95rem;
 	margin-bottom: 0.6rem;
+}
+
+.edu-wrong-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+	gap: 0.35rem;
+	padding: 1.6rem 1.4rem 1.4rem;
+	border-color: #dc2626;
+	background: #fff7f7;
+	animation: edu-wrong-pop 0.22s ease-out;
+}
+
+@keyframes edu-wrong-pop {
+	0% {
+		transform: scale(0.82);
+		opacity: 0;
+	}
+
+	70% {
+		transform: scale(1.04);
+		opacity: 1;
+	}
+
+	100% {
+		transform: scale(1);
+		opacity: 1;
+	}
+}
+
+.edu-wrong-emoji {
+	font-size: 4.2rem;
+	line-height: 1;
+}
+
+.edu-wrong-title {
+	font-size: 2.1rem;
+	font-weight: 800;
+	color: #dc2626;
+	line-height: 1.2;
+}
+
+.edu-wrong-main {
+	font-size: 1.8rem;
+	font-weight: 800;
+	color: #b91c1c;
+	line-height: 1.3;
+}
+
+.edu-wrong-sub {
+	font-size: 1.02rem;
+	color: #6b7280;
+	margin-top: 0.1rem;
+}
+
+.edu-wrong-answer {
+	width: 100%;
+	box-sizing: border-box;
+	margin-top: 0.9rem;
+	padding: 0.75rem 0.9rem;
+	border-radius: 0.7rem;
+	background: #ecfdf5;
+	border: 0.125rem solid #16a34a;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.25rem;
+
+	.edu-wrong-answer-label {
+		font-size: 0.9rem;
+		font-weight: 700;
+		color: #15803d;
+	}
+
+	.edu-wrong-answer-text {
+		font-size: 1.4rem;
+		font-weight: 800;
+		line-height: 1.35;
+		color: #166534;
+	}
+
+	.edu-wrong-tip {
+		font-size: 0.92rem;
+		line-height: 1.45;
+		color: #4b5563;
+	}
+}
+
+.edu-wrong-confirm {
+	width: 100%;
+	margin-top: 1rem;
+	padding: 0.95rem 1rem;
+	border: none;
+	border-radius: 0.8rem;
+	background: #dc2626;
+	color: #fff;
+	font-size: 1.3rem;
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	cursor: pointer;
+	transition: opacity 0.15s ease, transform 0.12s ease;
+
+	&:hover {
+		opacity: 0.9;
+	}
+
+	&:active {
+		transform: scale(0.98);
+	}
 }
 </style>

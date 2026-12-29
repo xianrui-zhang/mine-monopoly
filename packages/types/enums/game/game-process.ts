@@ -30,6 +30,8 @@ export enum OperateType {
 	FormDialogResult = "FormDialogResult",
 	/** 答题结果返回（掷骰前答题） */
 	QuizResult = "QuizResult",
+	/** 随机事件卡确认（玩家看清卡片后点击继续） */
+	FortuneCardAck = "FortuneCardAck",
 	/** 使用手牌道具卡（遥控骰子、拆除卡等） */
 	UseFortuneItem = "UseFortuneItem",
 	/** 动态按钮点击 */

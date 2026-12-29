@@ -70,30 +70,48 @@ const roleTargetUserId = ref("");
 const gameSettingFormVisible = ref(false);
 const saveDialogVisible = ref(false);
 const saveRecords = ref<SaveRecord[]>([]);
+const switchingMap = ref(false);
+
+const MAP_CACHE_NAME = "mine-monopoly-default-map";
+const DEFAULT_MAP_NAME = "非常好地图";
+const DEFAULT_MAP_FILE_NAME = "非常好地图.fpmap";
+const TEST_MAP_NAME = "非常好地图-测试版";
+const TEST_MAP_FILE_NAME = "非常好地图-测试版.fpmap";
+const testMapUrl = new URL(`${import.meta.env.BASE_URL}monopoly-maps/${TEST_MAP_FILE_NAME}`, window.location.href).href;
+
+const mapDataStore = useMapData();
+const isTestMapActive = computed(() => mapDataStore.info?.name === TEST_MAP_NAME);
+
+async function loadMapFile(url: string) {
+	let cache: Cache | undefined;
+	try {
+		cache = await caches.open(MAP_CACHE_NAME);
+	} catch {
+		// 缓存不可用时仍然允许下载地图。
+	}
+	const cachedResponse = await cache?.match(url).catch(() => undefined);
+	const response = cachedResponse ?? await fetch(url);
+	const cacheResponse = !cachedResponse && cache ? response.clone() : undefined;
+	if (!response.ok) throw new Error(`读取地图失败 (HTTP ${response.status})`);
+	return {
+		data: new Uint8Array(await response.arrayBuffer()),
+		async persist() {
+			if (cacheResponse) await cache?.put(url, cacheResponse).catch(() => undefined);
+		},
+	};
+}
 
 onMounted(async () => {
 	if (roomInfoStore.mapId) return;
 
 	useLoading().showLoading("正在加载默认地图...");
 	try {
-		const fileName = "非常好地图.fpmap";
-		let cache: Cache | undefined;
-		try {
-			cache = await caches.open("mine-monopoly-default-map");
-		} catch {
-			// 缓存不可用时仍然允许下载地图。
-		}
-		const cachedResponse = await cache?.match(defaultMapUrl).catch(() => undefined);
-		const response = cachedResponse ?? await fetch(defaultMapUrl);
-		const cacheResponse = !cachedResponse && cache ? response.clone() : undefined;
-		if (!response.ok) throw new Error(`读取默认地图失败 (HTTP ${response.status})`);
+		const file = await loadMapFile(defaultMapUrl);
 		const success = await applyMapChange(
-			{ from: "custom", data: new Uint8Array(await response.arrayBuffer()), fileName },
+			{ from: "custom", data: file.data, fileName: DEFAULT_MAP_FILE_NAME },
 			"正在加载默认地图...",
 		);
-		if (success && cacheResponse) {
-			await cache?.put(defaultMapUrl, cacheResponse).catch(() => undefined);
-		}
+		if (success) await file.persist();
 	} catch (error) {
 		FPMessage({ type: "error", message: `默认地图加载失败: ${error instanceof Error ? error.message : "未知错误"}` });
 	} finally {
@@ -173,6 +191,28 @@ async function handleChangeMap() {
 	const mapId = tempMapSelectedId.value[0];
 	if (!mapId || mapId === currentMap.value?.id) return;
 	await applyMapChange({ from: "server", data: mapId }, "地图加载中...");
+}
+
+async function handleSwitchMapPreset() {
+	if (switchingMap.value) return;
+	const target = isTestMapActive.value
+		? { url: defaultMapUrl, fileName: DEFAULT_MAP_FILE_NAME, name: DEFAULT_MAP_NAME }
+		: { url: testMapUrl, fileName: TEST_MAP_FILE_NAME, name: TEST_MAP_NAME };
+	switchingMap.value = true;
+	useLoading().showLoading(`正在切换到${target.name}...`);
+	try {
+		const file = await loadMapFile(target.url);
+		const success = await applyMapChange(
+			{ from: "custom", data: file.data, fileName: target.fileName },
+			`正在切换到${target.name}...`,
+		);
+		if (success) await file.persist();
+	} catch (error) {
+		FPMessage({ type: "error", message: `切换地图失败: ${error instanceof Error ? error.message : "未知错误"}` });
+	} finally {
+		useLoading().hideLoading();
+		switchingMap.value = false;
+	}
 }
 
 async function handleUploadMap() {
@@ -301,6 +341,15 @@ function handleGameStart() {
 									<div class="tips">导入本地地图</div>
 								</template>
 							</FpPopover>
+							<button
+								class="switch-map-button"
+								:disabled="switchingMap"
+								:title="isTestMapActive ? '切换回非常好地图（经典股票规则）' : '切换到非常好地图-测试版（新版股票平衡系统）'"
+								@click="handleSwitchMapPreset"
+							>
+								<FontAwesomeIcon style="font-size: 0.9rem; margin-right: 0.3rem" icon="shuffle" />
+								{{ isTestMapActive ? "切回经典版" : "切换测试版" }}
+							</button>
 							<button :class="{ nomap: !Boolean(roomInfoStore.mapId) }" @click="handleSelectMap">选择地图</button>
 						</div>
 					</div>

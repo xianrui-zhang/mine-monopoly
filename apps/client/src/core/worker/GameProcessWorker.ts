@@ -561,6 +561,8 @@ export class GameProcess implements IGameProcess {
 	private quizSkipArrivePlayerId: string | null = null;
 	/** 答题等待超时（毫秒），不短于 45 秒，避免和回合操作倒计时互相干扰 */
 	private static readonly QUIZ_TIMEOUT_MS = 45000;
+	/** 随机事件卡等待玩家确认的超时（毫秒），超时后自动继续，避免流程卡住 */
+	private static readonly FORTUNE_CARD_ACK_TIMEOUT_MS = 20000;
 
 	public mapData: GameMap;
 	public gameSetting: GameSetting;
@@ -4296,7 +4298,13 @@ export class GameProcess implements IGameProcess {
 		if (player.isBankrupted || Math.random() >= 0.35) return;
 
 		const card = drawFortuneCard();
-		const notice = buildFortuneCardNotice(card, player.id, player.name);
+		const waitForAck = !player.isAI;
+		const timeoutId = waitForAck ? randomString(16) : undefined;
+		const notice = {
+			...buildFortuneCardNotice(card, player.id, player.name),
+			timeoutId,
+			waitForAck,
+		};
 		this.gameBroadcast({
 			type: SocketMsgType.FortuneCard,
 			source: SocketMsgSource.Server,
@@ -4343,7 +4351,18 @@ export class GameProcess implements IGameProcess {
 		}
 		this.gameDataBroadcast();
 		await this.waitIfPaused();
-		await this.sleep(1600);
+		if (!waitForAck || !timeoutId) {
+			await this.sleep(1600);
+			return;
+		}
+		// 等待玩家看清随机事件卡并点击「继续」，期间不进入答题/掷骰等下一阶段
+		await operationListener.onceAsyncWithTimeout(player.id, OperateType.FortuneCardAck, {
+			timeout: GameProcess.FORTUNE_CARD_ACK_TIMEOUT_MS,
+			timeoutId,
+			match: (res) => res?.timeoutId === timeoutId,
+			defaultValue: { timeoutId },
+		});
+		await this.waitIfPaused();
 	}
 
 	/** 将遥控骰子指定的总点数分配到各颗骰子上 */

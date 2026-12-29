@@ -1,12 +1,26 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import type { FortuneCardNotice } from "@mine-monopoly/types";
+import { useMonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
 import useEventBus from "@src/utils/event-bus";
+
+/** 需要玩家确认的卡片等待兜底时间，避免玩家一直不点导致流程卡住（与 Worker 超时保持一致） */
+const FORTUNE_CARD_ACK_FALLBACK_MS = 20000;
 
 const queue = ref<FortuneCardNotice[]>([]);
 const current = ref<FortuneCardNotice | null>(null);
 const entering = ref(false);
 let closeTimer: number | undefined;
+
+function ackCurrent() {
+	const card = current.value;
+	if (!card?.timeoutId || !card.waitForAck) return;
+	try {
+		useMonopolyClient().ackFortuneCard(card.timeoutId);
+	} catch (error) {
+		console.warn("[FortuneCard] 确认随机事件卡失败", error);
+	}
+}
 
 function next() {
 	window.clearTimeout(closeTimer);
@@ -17,9 +31,12 @@ function next() {
 	window.setTimeout(() => {
 		entering.value = false;
 	}, 420);
+	// 需要玩家确认的卡片：停留等待点击「继续」（兜底 20 秒自动继续），不再一闪而过
+	const autoCloseDelay = item.waitForAck ? FORTUNE_CARD_ACK_FALLBACK_MS : Math.max(1500, item.duration || 2800);
 	closeTimer = window.setTimeout(() => {
+		ackCurrent();
 		next();
-	}, Math.max(1500, item.duration || 2800));
+	}, autoCloseDelay);
 }
 
 function handleFortuneCard(notice: FortuneCardNotice) {
@@ -30,6 +47,7 @@ function handleFortuneCard(notice: FortuneCardNotice) {
 
 function dismiss() {
 	if (!current.value) return;
+	ackCurrent();
 	next();
 }
 
@@ -65,7 +83,15 @@ onBeforeUnmount(() => {
 					<div class="fortune-name">{{ current.name }}</div>
 					<div class="fortune-desc">{{ current.description }}</div>
 					<div class="fortune-effect">{{ current.effectText }}</div>
-					<div class="fortune-hint">点击卡片关闭</div>
+					<button
+						v-if="current.waitForAck"
+						type="button"
+						class="fortune-confirm"
+						@click.stop="dismiss"
+					>
+						我记住啦，继续
+					</button>
+					<div v-else class="fortune-hint">点击卡片关闭</div>
 				</div>
 			</div>
 		</div>
@@ -91,7 +117,7 @@ onBeforeUnmount(() => {
 
 .fortune-card {
 	position: relative;
-	width: min(20rem, 86vw);
+	width: min(22rem, 88vw);
 	padding: 0.65rem;
 	border-radius: 1.3rem;
 	background: linear-gradient(155deg, var(--card-accent), #fff 45%, var(--card-color));
@@ -151,7 +177,7 @@ onBeforeUnmount(() => {
 }
 
 .fortune-name {
-	font-size: 1.75rem;
+	font-size: 2rem;
 	font-weight: 900;
 	letter-spacing: 0.08rem;
 	color: var(--card-color);
@@ -160,19 +186,43 @@ onBeforeUnmount(() => {
 }
 
 .fortune-desc {
-	font-size: 0.9rem;
+	font-size: 1rem;
 	color: #4b5563;
 	margin-bottom: 0.6rem;
 }
 
 .fortune-effect {
-	font-size: 0.95rem;
+	font-size: 1.1rem;
 	font-weight: 700;
 	line-height: 1.45;
 	color: #111827;
 	background: rgba(255, 255, 255, 0.8);
 	border-radius: 0.6rem;
-	padding: 0.45rem 0.6rem;
+	padding: 0.5rem 0.65rem;
+}
+
+.fortune-confirm {
+	width: 100%;
+	margin-top: 0.7rem;
+	padding: 0.7rem 1rem;
+	border: none;
+	border-radius: 0.8rem;
+	background: var(--card-color);
+	color: #fff;
+	font-size: 1.15rem;
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	cursor: pointer;
+	box-shadow: 0 0.35rem 0 rgba(0, 0, 0, 0.18);
+	transition: transform 0.12s ease, opacity 0.15s ease;
+
+	&:hover {
+		opacity: 0.92;
+	}
+
+	&:active {
+		transform: translateY(0.1rem) scale(0.99);
+	}
 }
 
 .fortune-hint {
