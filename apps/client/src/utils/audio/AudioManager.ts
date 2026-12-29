@@ -1,5 +1,5 @@
 import { Howl, Howler } from "howler";
-import { SoundConfig, SoundName, VolumeConfig } from "./types";
+import { SoundName, VolumeConfig } from "./types";
 import { audioConfig, getBGMPath, getSoundPath } from "./config";
 
 /**
@@ -28,23 +28,31 @@ class AudioManager {
 	private autoMusic: boolean = true;
 
 	constructor() {
-		this.initSounds();
+		this.getSound(SoundName.BUTTON_CLICK);
+		this.getSound(SoundName.BUTTON_HOVER);
 		this.initBGM();
 	}
 
 	/**
-	 * 初始化所有音效
+	 * 按需创建并复用音效
 	 */
-	private initSounds(): void {
-		audioConfig.sounds.forEach((config: SoundConfig) => {
-			const sound = new Howl({
-				src: getSoundPath(config.src),
-				volume: config.volume || 0.5,
-				preload: true,
-				loop: config.loop || false,
-			});
-			this.sounds.set(config.name, sound);
+	private getSound(soundName: SoundName): Howl | undefined {
+		const existing = this.sounds.get(soundName);
+		if (existing) return existing;
+		const config = audioConfig.sounds.find((item) => item.name === soundName);
+		if (!config) return undefined;
+		const sound = new Howl({
+			src: getSoundPath(config.src),
+			volume: config.volume || 0.5,
+			preload: true,
+			loop: config.loop || false,
 		});
+		this.sounds.set(config.name, sound);
+		return sound;
+	}
+
+	public preloadSounds(): void {
+		audioConfig.sounds.forEach((config) => this.getSound(config.name));
 	}
 
 	/**
@@ -66,7 +74,7 @@ class AudioManager {
 	 * @returns 是否播放成功
 	 */
 	public playSound(soundName: SoundName): boolean {
-		const sound = this.sounds.get(soundName);
+		const sound = this.getSound(soundName);
 		if (!sound) {
 			console.warn(`[AudioManager] 音效 "${soundName}" 不存在`);
 			return false;

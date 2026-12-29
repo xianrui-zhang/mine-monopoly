@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory, createWebHistory } from "vue-router";
 import { useLoading, useRoomInfo, useUserInfo } from "@src/store";
-import Login from "@src/views/login/login.vue";
+import Guest from "@src/views/guest/guest.vue";
 
 function componentLoadedInterceptor(loader: () => Promise<any>) {
 	return async () => {
@@ -18,7 +18,13 @@ function componentLoadedInterceptor(loader: () => Promise<any>) {
 import { getPlatformType } from "@src/utils/platform";
 
 const routes = [
-	{ path: "/", name: "login", component: Login },
+	{
+		path: "/",
+		name: "login",
+		component: getPlatformType() === "electron" || getPlatformType() === "capacitor"
+			? componentLoadedInterceptor(() => import("@src/views/login/login.vue"))
+			: Guest,
+	},
 	{
 		path: "/room-router",
 		name: "room-router",
@@ -41,6 +47,7 @@ router.beforeEach(async (to, form) => {
 		case "room-router": {
 			const { destoryMonopolyClient } = await import("@src/core/monopoly-client/MonopolyClient");
 			destoryMonopolyClient();
+			if (getPlatformType() === "web" || getPlatformType() === "mobile") return { name: "login" };
 			break;
 		}
 		case "game":

@@ -1,5 +1,6 @@
 import axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import { env } from "@mine-monopoly/env";
+import { AXIOS_HANDLED_ERROR } from "./errors";
 import { FPMessage } from "@mine-monopoly/ui";
 import { clearAuthAndRedirect, getRefreshToken, setToken, setRefreshToken } from "@src/utils/auth";
 import type { ApiResponse } from "@mine-monopoly/types";
@@ -35,7 +36,6 @@ const apiClient = axios.create({
 
 // Symbol 标记：用于标记已在拦截器中处理过的错误
 // 避免 main.ts 的 unhandledrejection 重复显示错误消息
-const AXIOS_HANDLED_ERROR = Symbol("__axios_handled_error__");
 
 // 导出标记，供 main.ts 使用
 export { AXIOS_HANDLED_ERROR };

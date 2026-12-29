@@ -20,7 +20,7 @@ const fontStyle = document.createElement("style");
 fontStyle.textContent = `
 	@font-face {
 		font-family: "ContentFont";
-		src: url("${isPC() ? contentFontAllUrl : contentFontLoginUrl}") format("woff2");
+		src: url("${isPC() ? contentFontAllUrl : getPlatformType() === "capacitor" ? contentFontUrl : contentFontLoginUrl}") format("woff2");
 		font-style: normal;
 		font-weight: normal;
 		font-display: swap;
@@ -30,12 +30,13 @@ fontStyle.textContent = `
 document.head.appendChild(fontStyle);
 import router from "./router";
 router.afterEach((to) => {
+	if (to.name !== "login") useAudioManager().preloadSounds();
 	if (to.name !== "login" && !isPC()) {
 		fontStyle.textContent = fontStyle.textContent.replace(contentFontLoginUrl, contentFontUrl);
 	}
 });
 import { createPinia } from "pinia";
-import { AXIOS_HANDLED_ERROR } from "@src/utils/api";
+import { AXIOS_HANDLED_ERROR } from "@src/utils/api/errors";
 import logService, { ErrorLevel, ErrorCategory } from "@src/utils/log";
 
 /* import the fontawesome core */

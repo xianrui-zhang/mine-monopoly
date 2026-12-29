@@ -20,9 +20,11 @@ import { computed, onMounted, ref, watch } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
 import RolePreviewer from "../shared/role-previewer.vue";
 import { vStagger } from "@src/directives";
+import { getPlatformType } from "@src/utils/platform";
 import defaultMapUrl from "@src/assets/maps/非常好地图.fpmap?url";
 
 const MAX_PLAYERS = 6;
+const supportsServerMaps = getPlatformType() === "electron" || getPlatformType() === "capacitor";
 const roomInfoStore = useRoomInfo();
 const saveManager = new SaveManager();
 const socketClient: MonopolyClient = useMonopolyClient();
@@ -382,7 +384,7 @@ function handleGameStart() {
 									</div>
 								</template>
 							</FpPopover>
-							<button :class="{ nomap: !Boolean(roomInfoStore.mapId) }" @click="handleSelectMap">选择地图</button>
+							<button :class="{ nomap: !Boolean(roomInfoStore.mapId) }" v-if="supportsServerMaps" @click="handleSelectMap">选择地图</button>
 						</div>
 					</div>
 
