@@ -21,8 +21,10 @@ export interface EduQuizActive {
 	startedAt: number;
 	/** 本题答题限时（秒），默认 45 秒 */
 	timeoutSeconds: number;
-	/** 第几次尝试：1 = 第一题，2 = 答错后「再答一题」翻盘题 */
+	/** 第几次尝试：1 = 第一题，2 = 答错后「再答一题」同知识点订正题 */
 	attempt: number;
+	/** 翻盘订正题展示的提示（来自第一题解析） */
+	reviewTip: string;
 	/** 是否已向 Worker 确认题目可见（确认后才开始答题倒计时） */
 	ackedVisible?: boolean;
 	resolved: boolean;
@@ -74,10 +76,17 @@ export const useEduQuiz = defineStore("edu-quiz", {
 		previewQuestion(): EduQuizQuestion {
 			return generateQuizQuestion(this.config);
 		},
-		pickQuestion(): EduQuizQuestion {
+		pickQuestion(knowledgePoint?: string): EduQuizQuestion {
 			let fallback: EduQuizQuestion | null = null;
 			for (let i = 0; i < 8; i++) {
-				const question = generateQuizQuestion(this.config);
+				let question: EduQuizQuestion;
+				try {
+					question = generateQuizQuestion(this.config, knowledgePoint);
+				} catch (err) {
+					// 指定知识点无题时退回普通抽题，避免订正流程卡死
+					if (knowledgePoint) return this.pickQuestion();
+					throw err;
+				}
 				fallback = fallback ?? question;
 				if (!this.recentQuestionIds.includes(question.id)) {
 					this.recentQuestionIds.push(question.id);
@@ -87,12 +96,21 @@ export const useEduQuiz = defineStore("edu-quiz", {
 			}
 			return fallback as EduQuizQuestion;
 		},
-		openRequest(request: { playerId: string; timeoutId: string; timeoutSeconds?: number; attempt?: number }) {
+		openRequest(request: {
+			playerId: string;
+			timeoutId: string;
+			timeoutSeconds?: number;
+			attempt?: number;
+			reviewKp?: string;
+			reviewTip?: string;
+		}) {
 			if (this.active && this.active.timeoutId === request.timeoutId) return;
+			const attempt = request.attempt && request.attempt > 0 ? request.attempt : 1;
+			const reviewKp = typeof request.reviewKp === "string" ? request.reviewKp : "";
 			let question: EduQuizQuestion | null = null;
 			let error: string | null = null;
 			try {
-				question = this.pickQuestion();
+				question = this.pickQuestion(attempt === 2 && reviewKp ? reviewKp : undefined);
 			} catch (err) {
 				error = err instanceof Error ? err.message : "题库加载失败";
 			}
@@ -103,7 +121,8 @@ export const useEduQuiz = defineStore("edu-quiz", {
 				error,
 				startedAt: Date.now(),
 				timeoutSeconds: request.timeoutSeconds && request.timeoutSeconds > 0 ? request.timeoutSeconds : EDU_QUIZ_TIMEOUT_SECONDS,
-				attempt: request.attempt && request.attempt > 0 ? request.attempt : 1,
+				attempt,
+				reviewTip: typeof request.reviewTip === "string" ? request.reviewTip : "",
 				ackedVisible: false,
 				resolved: false,
 				selectedIndex: null,

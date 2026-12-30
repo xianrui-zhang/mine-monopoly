@@ -2934,15 +2934,17 @@ export class GameProcess implements IGameProcess {
 			gate.promise = (async () => {
 				const playerLink = this.createGameLinkItem(GameLinkItem.Player, player.id);
 				let passed = false;
-				// 每题限时 45 秒；答错时提供 1 次「再答一题」翻盘机会，答对获得订正奖励并继续掷骰
+				let reviewKp = "";
+				let reviewTip = "";
+				// 每题限时 45 秒；答错时提供 1 次「再答一题」同知识点订正机会，答对获得订正奖励并继续掷骰
 				for (let attempt = 1; attempt <= 2; attempt++) {
-					this.setCurrentEventName(`等待${player.name}${attempt === 2 ? "翻盘答题" : "答题"}`);
+					this.setCurrentEventName(`等待${player.name}${attempt === 2 ? "翻盘订正" : "答题"}`);
 					const timeoutId = randomString(16);
 					const timeout = Math.max(this.defaultTimeoutMs, GameProcess.QUIZ_TIMEOUT_MS);
 					sendToUsers([playerId], {
 						type: SocketMsgType.QuizRequest,
 						source: SocketMsgSource.Server,
-						data: { playerId, timeoutId, timeoutSeconds: Math.ceil(timeout / 1000), attempt },
+						data: { playerId, timeoutId, timeoutSeconds: Math.ceil(timeout / 1000), attempt, reviewKp, reviewTip },
 					});
 					// 先等客户端确认「题目可见」（交接/引导期间不消耗答题时间），再启动答题倒计时
 					await this.waitForQuizVisible(playerId, timeoutId);
@@ -2962,8 +2964,10 @@ export class GameProcess implements IGameProcess {
 					player.quizStreak = 0;
 					this.gameDataBroadcast();
 					if (attempt === 1 && result?.retry === true) {
-						// 玩家选择「再答一题」：不跳过回合，立刻出第二题
-						this.gameLogBroadcast(`${playerLink} 第一题答错，选择再答一题认真订正`);
+						// 玩家选择「再答一题」：带上第一题知识点与提示，立刻出同知识点订正题
+						reviewKp = typeof result.retryKp === "string" ? result.retryKp : "";
+						reviewTip = typeof result.retryTip === "string" ? result.retryTip : "";
+						this.gameLogBroadcast(`${playerLink} 第一题答错，选择同知识点订正再答一题`);
 						continue;
 					}
 					break;

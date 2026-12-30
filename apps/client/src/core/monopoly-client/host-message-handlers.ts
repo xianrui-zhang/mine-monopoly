@@ -803,6 +803,8 @@ const handleQuizRequest: ServerMessageHandler<SocketMsgType.QuizRequest> = (msg)
 		timeoutId: data.timeoutId || "",
 		timeoutSeconds: data.timeoutSeconds,
 		attempt: data.attempt,
+		reviewKp: data.reviewKp,
+		reviewTip: data.reviewTip,
 	});
 };
 

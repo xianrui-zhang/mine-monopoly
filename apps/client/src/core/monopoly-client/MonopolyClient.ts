@@ -322,12 +322,12 @@ export class MonopolyClient {
 		});
 	}
 
-	/** 提交掷骰前答题结果（答对才允许掷骰，答错本回合跳过；retry=true 表示答错后请求再答一题翻盘） */
-	public answerQuiz(correct: boolean, timeoutId: string, retry = false) {
+	/** 提交掷骰前答题结果（答对才允许掷骰，答错本回合跳过；retry=true 表示答错后请求同知识点订正题） */
+	public answerQuiz(correct: boolean, timeoutId: string, retry = false, retryKp?: string, retryTip?: string) {
 		this.sendMsg({
 			type: SocketMsgType.Operation,
 			source: SocketMsgSource.Client,
-			data: { operateType: OperateType.QuizResult, data: { timeoutId, correct, retry } },
+			data: { operateType: OperateType.QuizResult, data: { timeoutId, correct, retry, retryKp, retryTip } },
 		});
 	}
 

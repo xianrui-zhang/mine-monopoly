@@ -152,17 +152,17 @@ function handleConfirmWrong() {
 	quizStore.close();
 }
 
-/** 答错弹窗点「再答一题翻盘」：请求 Worker 出第二题，答对即可继续掷骰子（每回合限一次） */
+/** 答错弹窗点「再答一题翻盘」：仅第一题可点，带上知识点与解析请求同知识点订正题 */
 function handleRetry() {
 	const current = quizStore.active;
-	if (!current || current.correct !== false || retrying.value) return;
+	if (!current || current.correct !== false || current.attempt !== 1 || retrying.value) return;
 	clearCloseTimer();
 	retrying.value = true;
 	try {
-		useMonopolyClient().answerQuiz(false, current.timeoutId, true);
+		useMonopolyClient().answerQuiz(false, current.timeoutId, true, current.question?.kp, current.question?.tip);
 	} catch (error) {
 		retrying.value = false;
-		console.warn("[EduQuiz] 请求再答一题失败", error);
+		console.warn("[EduQuiz] 请求同知识点订正题失败", error);
 	}
 }
 
@@ -251,16 +251,18 @@ onBeforeUnmount(() => {
 					<div v-if="question.tip" class="edu-wrong-tip">💡 {{ question.tip }}</div>
 				</div>
 				<div class="edu-wrong-actions">
-					<button type="button" class="edu-wrong-retry" :disabled="retrying" @click="handleRetry">
-						{{ retrying ? "正在准备下一题…" : "🔄 再答一题翻盘！" }}
+					<button v-if="active.attempt === 1" type="button" class="edu-wrong-retry" :disabled="retrying" @click="handleRetry">
+						{{ retrying ? "正在准备订正题…" : "🔄 再答一题翻盘！" }}
 					</button>
 					<button type="button" class="edu-wrong-confirm" @click="handleConfirmWrong">知道啦，跳过</button>
 				</div>
-				<div class="edu-wrong-hint">再答一题答对，就能继续掷骰子（本回合限一次）</div>
+				<div class="edu-wrong-hint">
+					{{ active.attempt === 1 ? "再答一道同知识点订正题，答对就能继续掷骰子（本回合限一次）" : "本回合翻盘机会已用完，答错将跳过本回合" }}
+				</div>
 			</div>
 			<div v-else class="edu-quiz-card">
 				<div class="edu-quiz-head">
-					<span class="edu-quiz-badge">{{ active.attempt === 2 ? "🔄 翻盘题 · 答对就能继续掷骰子" : "📚 学习小问答 · 答对才能掷骰子" }}</span>
+					<span class="edu-quiz-badge">{{ active.attempt === 2 ? "🔄 同知识点订正 · 答对继续掷骰子" : "📚 学习小问答 · 答对才能掷骰子" }}</span>
 					<span class="edu-quiz-scope">{{ scopeLabel }}</span>
 				</div>
 
@@ -286,7 +288,12 @@ onBeforeUnmount(() => {
 				</div>
 
 				<template v-if="question">
-					<div class="edu-quiz-rule">{{ active.attempt === 2 ? "翻盘题：答对就能继续掷骰子，答错或超时本回合跳过" : "答对才能掷骰子，答错或超时本回合直接跳过" }}</div>
+					<div class="edu-quiz-rule">{{ active.attempt === 2 ? "同知识点订正题：答对就能继续掷骰子，答错或超时本回合跳过" : "答对才能掷骰子，答错或超时本回合直接跳过" }}</div>
+					<div v-if="active.attempt === 2" class="edu-quiz-review-hint">
+						<span class="edu-quiz-review-label">💡 订正提示</span>
+						<span>{{ active.reviewTip || question.tip || "回忆上一题的知识点，再仔细想一想～" }}</span>
+						<span v-if="question.kp" class="edu-quiz-review-kp">📌 {{ question.kp }}</span>
+					</div>
 					<div v-if="question.passage" class="edu-quiz-passage">{{ question.passage }}</div>
 					<div v-if="question.sub" class="edu-quiz-sub">{{ question.sub }}</div>
 					<div class="edu-quiz-text">{{ question.text }}</div>
@@ -448,6 +455,30 @@ onBeforeUnmount(() => {
 	border-radius: 0.4rem;
 	padding: 0.25rem 0.5rem;
 	margin-bottom: 0.6rem;
+}
+
+.edu-quiz-review-hint {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.35rem;
+	font-size: 0.95rem;
+	line-height: 1.5;
+	color: #166534;
+	background: rgba(34, 197, 94, 0.12);
+	border: 1px solid rgba(34, 197, 94, 0.3);
+	border-radius: 0.4rem;
+	padding: 0.35rem 0.55rem;
+	margin-bottom: 0.6rem;
+
+	.edu-quiz-review-label {
+		font-weight: 700;
+	}
+
+	.edu-quiz-review-kp {
+		color: #15803d;
+		font-size: 0.85rem;
+	}
 }
 
 .edu-quiz-passage {

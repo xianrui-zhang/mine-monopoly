@@ -779,8 +779,12 @@ export interface SocketMessageDataType {
 			timeoutId?: string;
 			/** 答题限时（秒），用于弹窗倒计时展示 */
 			timeoutSeconds?: number;
-			/** 第几次尝试：1 = 第一题，2 = 答错后「再答一题」翻盘题 */
+			/** 第几次尝试：1 = 第一题，2 = 答错后「再答一题」同知识点订正题 */
 			attempt?: number;
+			/** 翻盘订正题要复习的知识点（来自第一题），用于同知识点出题 */
+			reviewKp?: string;
+			/** 第一题的解析提示，翻盘订正时展示给玩家辅助订正 */
+			reviewTip?: string;
 		};
 	};
 
@@ -1176,8 +1180,12 @@ export interface PlayerOperationResult {
 		timeoutId?: string;
 		/** 是否答对 */
 		correct: boolean;
-		/** 答错后是否请求「再答一题」翻盘（每回合限一次） */
+		/** 答错后是否请求「再答一题」同知识点订正（每回合限一次） */
 		retry?: boolean;
+		/** 请求翻盘时附上第一题的知识点，供 Worker 下发同知识点订正题 */
+		retryKp?: string;
+		/** 请求翻盘时附上第一题的解析提示，供订正题展示 */
+		retryTip?: string;
 	};
 
 	/** 答题弹窗可见确认（Worker 收到后才开始答题计时） */

@@ -463,3 +463,68 @@ test("late or unrelated timeout events do not record an answered quiz as unanswe
 	assert.equal(records[0][3], "timeout");
 	assert.equal(quizStore.active, null);
 });
+test("retry quiz carries first-question knowledge point and tip to Worker", async () => {
+	const results = [{ correct: false, retry: true, retryKp: "整数乘法·三位数乘两位数", retryTip: "先用个位乘" }, { correct: true }];
+	const requests = [];
+	const Harness = evaluate("class Harness {" + methods("src/core/worker/GameProcessWorker.ts", "GameProcess", ["requireQuizPassed"]) + "}\nHarness;", {
+		GameProcess: { QUIZ_TIMEOUT_MS: 45000 },
+		GameLinkItem: { Player: "player" }, MoneyTag: { CARD: "card" },
+		SocketMsgType: { QuizRequest: "quiz" }, SocketMsgSource: { Server: "server" }, OperateType: { QuizResult: "result" },
+		operationListener: { onceAsyncWithTimeout: async () => results.shift() || { correct: false } },
+		sendToUsers: (_users, msg) => requests.push(msg.data),
+		randomString: () => "timeout",
+	});
+	const player = { id: "child", name: "Child", isAI: false, quizStreak: 0, quizBestStreak: 0, quizCorrectTotal: 0, gain: async () => {} };
+	const game = new Harness();
+	Object.assign(game, {
+		players: new Map([[player.id, player]]), defaultTimeoutMs: 30000,
+		createGameLinkItem: () => "child", gameDataBroadcast() {}, msgNotifyBroadcast() {}, gameLogBroadcast() {},
+		setCurrentEventName() {}, waitForQuizVisible: async () => {}, waitIfPaused: async () => {}, rewardQuizCorrect: async () => {},
+	});
+	assert.equal(await game.requireQuizPassed(player.id), true);
+	assert.equal(requests.length, 2);
+	assert.equal(requests[0].attempt, 1);
+	assert.equal(requests[0].reviewKp, "");
+	assert.equal(requests[1].attempt, 2);
+	assert.equal(requests[1].reviewKp, "整数乘法·三位数乘两位数");
+	assert.equal(requests[1].reviewTip, "先用个位乘");
+});
+
+test("retry button is offered only on the first attempt", () => {
+	const source = read("src/views/game/components/edu-quiz-modal.vue");
+	const template = source.split("<template>")[1].split("</template>")[0];
+	const retryButton = template.match(/<button[^>]*class="edu-wrong-retry"[^>]*>/);
+	assert.ok(retryButton, "应存在翻盘按钮");
+	assert.match(retryButton[0], /v-if="active\.attempt === 1"/, "翻盘按钮只能在第一题答错时出现");
+	assert.match(template, /本回合翻盘机会已用完/, "第二次答错应提示机会已用完");
+});
+
+test("openRequest generates a knowledge-point-matched correction question with review tip", () => {
+	const calls = [];
+	// store 用 defineStore，直接抽取 pickQuestion / openRequest 函数体验证
+	const storeSrc = read("src/store/edu-quiz.ts");
+	const ast = ts.createSourceFile("store.ts", storeSrc, ts.ScriptTarget.Latest, true);
+	let storeDef;
+	const visit = node => {
+		if (ts.isCallExpression(node) && node.expression.getText(ast) === "defineStore") storeDef = node;
+		ts.forEachChild(node, visit);
+	};
+	visit(ast);
+	const actions = storeDef.arguments[1].properties.find(p => p.name?.getText(ast) === "actions");
+	const actionNames = ["pickQuestion", "openRequest"];
+	const bodies = actions.initializer.properties.filter(p => actionNames.includes(p.name?.getText(ast)))
+		.map(p => p.getText(ast)).join(",\n");
+	const store = evaluate("const store = {" + bodies + "}; store;", {
+		generateQuizQuestion: (config, kp) => { calls.push(kp); return { id: kp ? "review-" + kp : "normal", kp: kp || "其他", tip: "方法提示" }; },
+		EDU_QUIZ_TIMEOUT_SECONDS: 45,
+		MAX_RECENT_QUESTION_IDS: 24,
+	});
+	Object.assign(store, { config: { subject: "math", grade: 4, volume: "up" }, recentQuestionIds: [], active: null });
+	store.openRequest({ playerId: "child", timeoutId: "q1", attempt: 1 });
+	assert.equal(calls[0], undefined);
+	store.openRequest({ playerId: "child", timeoutId: "q2", attempt: 2, reviewKp: "整数乘法·三位数乘两位数", reviewTip: "先用个位乘" });
+	assert.equal(calls[1], "整数乘法·三位数乘两位数");
+	assert.equal(store.active.question.kp, "整数乘法·三位数乘两位数");
+	assert.equal(store.active.reviewTip, "先用个位乘");
+	assert.equal(store.active.attempt, 2);
+});
