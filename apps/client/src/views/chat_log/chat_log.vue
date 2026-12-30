@@ -1,41 +1,12 @@
 <script setup lang="ts">
 import { ref, watch, computed, nextTick } from "vue";
 import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome";
-import { useChat, useGameLog, useRoomInfo } from "@src/store";
-import { useMonopolyClient } from "@src/core/monopoly-client/MonopolyClient";
-import ChatMessageItem from "./components/chat-message-item.vue";
-import gsap from "gsap";
+import { useGameLog } from "@src/store";
 import GameLogItem from "./components/game-log-item.vue";
-
-const chatStore = useChat();
-const chatMessageList = chatStore.chatMessageQueue;
-const newChatMessageNum = computed(() => chatStore.newMessageNum);
-const isChatShow = computed(() => chatStore.visible);
 
 const gameLogStore = useGameLog();
 const gameLogList = gameLogStore.gameLogQueue;
 const isGameLogShow = computed(() => gameLogStore.visible);
-
-const newMessageNotify = computed(() => (newChatMessageNum.value > 0 ? `(${newChatMessageNum.value}条新消息)` : ""));
-
-const inputMessage = ref("");
-const roomId = useRoomInfo().roomId;
-
-function sendChatMessage(e: Event) {
-	e.preventDefault();
-	const socketClient = useMonopolyClient();
-	socketClient && socketClient.sendRoomChatMessage(inputMessage.value, roomId);
-	inputMessage.value = "";
-}
-
-watch(chatMessageList, () => {
-	nextTick(() => {
-		const container = document.querySelector(".chat_content-container");
-		if (container) {
-			container.scrollTop = container.scrollHeight;
-		}
-	});
-});
 
 watch(gameLogList, () => {
 	nextTick(() => {
@@ -46,32 +17,15 @@ watch(gameLogList, () => {
 	});
 });
 
-const containerVisible = computed(() => {
-	return isChatShow.value || isGameLogShow.value;
-});
-
-function handleChatShow() {
-	const chatStore = useChat();
-	chatStore.visible = !chatStore.visible;
-	if (chatStore.visible) {
-		gameLogStore.visible = false;
-	}
-	chatStore.resetNewMessageNum();
-}
+const containerVisible = computed(() => isGameLogShow.value);
 
 function handleGameLogShow() {
 	const gameLogStore = useGameLog();
 	gameLogStore.visible = !gameLogStore.visible;
-	if (gameLogStore.visible) {
-		chatStore.visible = false;
-	}
 }
 
 function handleHideContainer() {
-	const chatStore = useChat();
-	const gameLogStore = useGameLog();
-	chatStore.visible = false;
-	gameLogStore.visible = false;
+	useGameLog().visible = false;
 }
 </script>
 
@@ -79,11 +33,6 @@ function handleHideContainer() {
 	<div class="chat_log">
 		<div class="container" :style="{ height: containerVisible ? '18rem' : '0' }">
 			<div class="chat-container">
-				<button class="button btn-small" @click="handleChatShow">
-					<FontAwesomeIcon icon="comments" style="margin-right: 0.3rem" />
-					聊天 <span style="font-size: 0.8em">{{ newMessageNotify }}</span>
-				</button>
-
 				<button class="button btn-small" @click="handleGameLogShow">
 					<FontAwesomeIcon icon="book" style="margin-right: 0.3rem" />
 					游戏记录
@@ -94,17 +43,6 @@ function handleHideContainer() {
 				</button>
 
 				<div class="containers">
-					<div v-show="isChatShow" class="chat_main-container">
-						<div class="chat_content-container">
-							<TransitionGroup name="list">
-								<ChatMessageItem
-									v-for="message in chatMessageList"
-									:key="message.user.userId + message.time"
-									:chat-message="message"
-								/>
-							</TransitionGroup>
-						</div>
-					</div>
 					<div v-show="isGameLogShow" class="game_log_main-container">
 						<div class="game_log_content-container">
 							<TransitionGroup name="list">
@@ -114,16 +52,7 @@ function handleHideContainer() {
 					</div>
 				</div>
 			</div>
-
-			<!-- <div class="game_log-container">
-				
-			</div> -->
 		</div>
-
-		<form @submit="sendChatMessage" class="chat_input-container">
-			<input v-model="inputMessage" type="text" />
-			<input type="submit" value="发送" />
-		</form>
 	</div>
 </template>
 
@@ -152,8 +81,7 @@ function handleHideContainer() {
 	.container {
 		position: relative;
 
-		.chat-container,
-		.game_log-container {
+		.chat-container {
 			position: absolute;
 			transform: translateY(-100%);
 			width: 100%;
@@ -176,7 +104,6 @@ function handleHideContainer() {
 
 	.containers {
 		height: 0;
-		.chat_main-container,
 		.game_log_main-container {
 			display: flex;
 			height: 18rem;
@@ -187,7 +114,6 @@ function handleHideContainer() {
 			overflow: hidden;
 			pointer-events: auto;
 
-			.chat_content-container,
 			.game_log_content-container {
 				flex: 1;
 				width: 100%;
@@ -197,42 +123,6 @@ function handleHideContainer() {
 				overflow-x: hidden;
 				backdrop-filter: blur(0.13rem);
 			}
-
-			// .chat_content-container {
-			// 	padding-bottom: 2.2rem;
-			// }
-		}
-	}
-	.chat_input-container {
-		width: max-content;
-		display: flex;
-		justify-content: space-between;
-		background-color: var(--fp-color-secondary);
-		padding: 0.5rem 0.4rem;
-		border-radius: 0 0.5rem 0 0;
-		box-shadow: var(--fp-shadow-md);
-		box-sizing: border-box;
-		z-index: calc(var(--z-chat-log) + 1);
-
-		& > input {
-			flex: 1;
-			width: 20rem;
-			height: 1.8rem;
-			line-height: 1.8rem;
-			border-radius: 0.3rem;
-			margin-right: 0.6rem;
-			caret-color: var(--fp-color-primary);
-			font-size: unset;
-			box-sizing: border-box;
-		}
-
-		& > input[type="submit"] {
-			width: fit-content;
-			word-break: keep-all;
-			border-radius: 0.3rem;
-			box-sizing: border-box;
-			font-size: 1.2rem;
-			padding: 0;
 		}
 	}
 }

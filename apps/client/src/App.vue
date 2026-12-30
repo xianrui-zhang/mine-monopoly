@@ -38,14 +38,12 @@ import { icon } from "@fortawesome/fontawesome-svg-core";
 import Update from "./components/common/update.vue";
 
 const StatusBar = defineAsyncComponent(() => import("@src/views/status_bar/status_bar.vue"));
-const Chat = defineAsyncComponent(() => import("@src/views/chat_log/chat_log.vue"));
-const DanmakuContainer = defineAsyncComponent(() => import("@src/views/danmaku/danmaku_container.vue"));
+const GameLog = defineAsyncComponent(() => import("@src/views/chat_log/chat_log.vue"));
 const SafeModeActionPanel = defineAsyncComponent(() => import("@src/components/SafeModeActionPanel.vue"));
 
 const router = useRoute();
 const isInGame = computed(() => router.name === "game");
-const canChat = computed(() => router.name === "room" || router.name === "game");
-const showGamePanels = computed(() => canChat.value || router.name === "room-router");
+const showGamePanels = computed(() => router.name === "room" || router.name === "game" || router.name === "room-router");
 const version = __APP_VERSION__;
 const deviceStatusStore = useDeviceStatus();
 const isTitleBarShow = computed(() => isPC() && !deviceStatusStore.isFullScreen);
@@ -253,8 +251,7 @@ const backgroundSvgList: string[] = [
 	<div class="main-container-wrapper">
 		<div class="main-container" id="fpmessage-container">
 			<template v-if="!showLandscapeGate">
-				<Chat v-if="canChat" />
-				<DanmakuContainer v-if="canChat" />
+				<GameLog v-if="showGamePanels" />
 				<Background
 					background-color="var(--fp-color-tertiary)"
 					color="var(--fp-color-secondary)"

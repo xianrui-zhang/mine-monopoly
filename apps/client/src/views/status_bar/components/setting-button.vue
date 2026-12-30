@@ -166,7 +166,6 @@ const qualityLabels = {
 // 临时状态：用户选择但未应用
 const tempLockRole = ref(settingStore.lockRole);
 const tempEnableTurnFocus = ref(settingStore.enableTurnFocus);
-const tempChatRenderMode = ref<"danmaku" | "bubble">(settingStore.chatRenderMode);
 const tempPropertyInfoTrigger = ref(settingStore.propertyInfoTrigger);
 const tempGraphicQuality = ref<"low" | "medium" | "high">(settingStore.graphicQuality);
 const tempEnableShadow = ref(settingStore.enableShadow);
@@ -183,7 +182,6 @@ watch(settingVisible, (isOpen) => {
 		void refreshLocalMapDirectoryStatus();
 		tempLockRole.value = settingStore.lockRole;
 		tempEnableTurnFocus.value = settingStore.enableTurnFocus;
-		tempChatRenderMode.value = settingStore.chatRenderMode;
 		tempPropertyInfoTrigger.value = settingStore.propertyInfoTrigger;
 		tempGraphicQuality.value = settingStore.graphicQuality;
 		tempEnableModelAnimation.value = settingStore.enableModelAnimation;
@@ -202,7 +200,6 @@ const hasChanges = computed(() => {
 	return (
 		tempLockRole.value !== settingStore.lockRole ||
 		tempEnableTurnFocus.value !== settingStore.enableTurnFocus ||
-		tempChatRenderMode.value !== settingStore.chatRenderMode ||
 		tempPropertyInfoTrigger.value !== settingStore.propertyInfoTrigger ||
 		tempGraphicQuality.value !== settingStore.graphicQuality ||
 		tempEnableShadow.value !== settingStore.enableShadow ||
@@ -258,10 +255,6 @@ const applySettings = () => {
 	if (tempEnableTurnFocus.value !== settingStore.enableTurnFocus) {
 		settingStore.enableTurnFocus = tempEnableTurnFocus.value;
 		eventBus.emit("graphics:turnFocus:change", { enable: tempEnableTurnFocus.value });
-	}
-
-	if (tempChatRenderMode.value !== settingStore.chatRenderMode) {
-		settingStore.chatRenderMode = tempChatRenderMode.value;
 	}
 
 	if (tempPropertyInfoTrigger.value !== settingStore.propertyInfoTrigger) {
@@ -508,40 +501,6 @@ const applySettings = () => {
 							<label for="property-info-trigger-click">
 								<FontAwesomeIcon icon="square-check" v-if="tempPropertyInfoTrigger === 'click'" />
 								点击</label
-							>
-						</div>
-					</div>
-				</div>
-
-				<div class="setting-item">
-					<div class="label">发言显示</div>
-					<div class="content">
-						<div>
-							<input
-								type="radio"
-								name="chat-render-mode"
-								value="danmaku"
-								id="chat-render-mode-danmaku"
-								v-model="tempChatRenderMode"
-								hidden
-							/>
-							<label for="chat-render-mode-danmaku">
-								<FontAwesomeIcon icon="square-check" v-if="tempChatRenderMode === 'danmaku'" />
-								弹幕</label
-							>
-						</div>
-						<div>
-							<input
-								type="radio"
-								name="chat-render-mode"
-								value="bubble"
-								id="chat-render-mode-bubble"
-								v-model="tempChatRenderMode"
-								hidden
-							/>
-							<label for="chat-render-mode-bubble">
-								<FontAwesomeIcon icon="square-check" v-if="tempChatRenderMode === 'bubble'" />
-								对话框气泡</label
 							>
 						</div>
 					</div>

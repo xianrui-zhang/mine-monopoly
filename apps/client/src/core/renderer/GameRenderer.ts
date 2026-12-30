@@ -13,7 +13,7 @@ import {
 	DiceResult,
 	MapMovementSegment,
 } from "@mine-monopoly/types";
-import { useChat, useDeviceStatus, useLoading, useSettig, useUtil } from "@src/store";
+import { useDeviceStatus, useLoading, useSettig, useUtil } from "@src/store";
 import { getCurrentClientPlayerId } from "@src/store/local-party";
 import { Component, ComponentPublicInstance, createApp, watch, WatchStopHandle } from "vue";
 import { loadItemTypeModules } from "@src/utils/three/itemtype-loader";
@@ -1377,26 +1377,7 @@ export class GameRenderer {
 			this.updatePlayerStatusIcons();
 		});
 
-		this.commonWatchers.push(
-			watch(
-				() => useChat().newMessage,
-				(message) => {
-					if (!message || useSettig().chatRenderMode !== "bubble") return;
-					this.showPlayerSpeechBubble(message);
-				},
-			),
-		);
 
-		this.commonWatchers.push(
-			watch(
-				() => useSettig().chatRenderMode,
-				(mode) => {
-					if (mode !== "bubble") {
-						this.clearAllSpeechBubbles();
-					}
-				},
-			),
-		);
 
 		this.commonWatchers.push(
 			watch(
