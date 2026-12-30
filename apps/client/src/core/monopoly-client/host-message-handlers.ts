@@ -797,6 +797,7 @@ const handleConfirmDialog: ServerMessageHandler<SocketMsgType.ConfirmDialog> = (
 const handleQuizRequest: ServerMessageHandler<SocketMsgType.QuizRequest> = (msg) => {
 	const data = msg.data;
 	if (!data) return;
+	useUtil().cancelAnimation();
 	useEduQuiz().openRequest({
 		playerId: data.playerId,
 		timeoutId: data.timeoutId || "",

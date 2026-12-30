@@ -37,6 +37,25 @@ function harness(name) {
 	return { handler, calls };
 }
 
+test("the quiz request releases the lock from clicking dice before the real roll", () => {
+	const relative = path.resolve(__dirname, "../../src/core/monopoly-client/host-message-handlers.ts");
+	const messageAst = ts.createSourceFile(relative, fs.readFileSync(relative, "utf8"), ts.ScriptTarget.Latest, true);
+	const declaration = messageAst.statements.filter(ts.isVariableStatement)
+		.flatMap(node => node.declarationList.declarations)
+		.find(node => node.name.getText(messageAst) === "handleQuizRequest");
+	let locked = true;
+	const requests = [];
+	const receive = evaluate(declaration.initializer.getText(messageAst) + ";", {
+		useUtil: () => ({ cancelAnimation: () => { locked = false; } }),
+		useEduQuiz: () => ({ openRequest: request => requests.push(request) }),
+	});
+	receive({});
+	assert.equal(locked, true);
+	receive({ data: { playerId: "child", timeoutId: "quiz", timeoutSeconds: 45, attempt: 1 } });
+	assert.equal(locked, false);
+	assert.equal(requests[0].timeoutId, "quiz");
+});
+
 test("answering correctly keeps the card-or-dice choice open", () => {
 	const { handler, calls } = harness("handleSelect");
 	handler(0);

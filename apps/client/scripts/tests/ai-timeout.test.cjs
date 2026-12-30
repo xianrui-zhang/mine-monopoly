@@ -147,7 +147,7 @@ function gameHarness(isAI = true) {
 	const workerMethods = methods(workerFile, "GameProcess", [
 		"oncePlayerOperationAsync", "ensureAIPreRollOperationBroker", "runAIPreRollOperationBroker", "ensureAIPreRollOperationSession",
 		"isAIPreRollOperationSessionActive", "invalidateAIPreRollOperationSession", "syncAIPreRollOperationSession",
-		"closeAIPreRollOperationSessionAndEmit", "emitPlayerOperation", "runAIDecision",
+		"closeAIPreRollOperationSessionAndEmit", "emitPlayerOperation", "runAIDecision", "resetQuizGate",
 	]);
 	const { GameHarness } = evaluate("export class GameHarness {\n" + workerMethods + "\n}", {}, {
 		...clock.globals, operationListener, OperateType, TargetSelectType: { ToSelf: "self" }, AI_LOG_PREFIX: "AI",
@@ -202,6 +202,44 @@ test("human turns open the quiz only after clicking dice, then retain the explic
 	assert.equal(quizCalls, 1);
 	h.game.emitPlayerOperation("ai", h.OperateType.UseChanceCard, { cardId: "card" });
 	assert.equal((await card).cardId, "card");
+	h.game.resetQuizGate();
+	const nextRoll = h.game.oncePlayerOperationAsync("ai", h.OperateType.RollDice);
+	await flush();
+	assert.equal(quizCalls, 1);
+	h.game.emitPlayerOperation("ai", h.OperateType.RollDice);
+	await flush();
+	assert.equal(quizCalls, 2);
+	answer();
+	await flush();
+	h.game.emitPlayerOperation("ai", h.OperateType.RollDice);
+	await nextRoll;
+});
+
+test("using a card before the first dice click does not open a quiz", async () => {
+	const h = gameHarness(false);
+	h.game.quizGate = null;
+	let quizCalls = 0;
+	h.game.requireQuizPassed = async () => { quizCalls++; return true; };
+	const roll = h.game.oncePlayerOperationAsync("ai", h.OperateType.RollDice).then(() => "roll");
+	const card = h.game.oncePlayerOperationAsync("ai", h.OperateType.UseChanceCard).then(() => "card");
+	h.game.emitPlayerOperation("ai", h.OperateType.UseChanceCard, { cardId: "card" });
+	assert.equal(await Promise.race([roll, card]), "card");
+	assert.equal(quizCalls, 0);
+	h.operationListener.removeAll("ai");
+});
+
+test("a failed quiz after clicking dice still skips dice and arrival for that turn", async () => {
+	const h = gameHarness(false);
+	h.game.quizGate = null;
+	h.game.requireQuizPassed = async () => false;
+	let skipped = false;
+	const roll = h.game.oncePlayerOperationAsync("ai", h.OperateType.RollDice).then(() => { skipped = true; });
+	await flush();
+	assert.equal(skipped, false);
+	h.game.emitPlayerOperation("ai", h.OperateType.RollDice);
+	await roll;
+	assert.equal(h.game.quizSkipDicePlayerId, "ai");
+	assert.equal(h.game.quizSkipArrivePlayerId, "ai");
 });
 
 test("AI pre-roll waits through multiple slow calls without a turn countdown", async () => {
