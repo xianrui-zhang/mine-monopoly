@@ -78,6 +78,8 @@ export class CameraRig {
 
 	private bounds: BoardBounds = { ...DEFAULT_BOUNDS };
 	private aspect: number;
+	/** 3D 模式最大拉远距离：随棋盘跨度放宽，让大地图也能完整俯瞰 */
+	private perspectiveMaxDistance = PERSPECTIVE_MAX_DISTANCE;
 	private savedPerspectivePose: CameraPose | null = null;
 	/** 应用相机状态期间跳过平移边界夹取，避免与 fit/restore 相互覆盖 */
 	private isApplyingState = false;
@@ -131,6 +133,11 @@ export class CameraRig {
 
 	public setBounds(bounds: BoardBounds): void {
 		this.bounds = { ...bounds };
+		const span = Math.max(1, bounds.maxX - bounds.minX + 1, bounds.maxY - bounds.minY + 1);
+		this.perspectiveMaxDistance = Math.max(PERSPECTIVE_MAX_DISTANCE, span * 1.8);
+		if (this.mode === "3d") {
+			this.controls.maxDistance = this.perspectiveMaxDistance;
+		}
 	}
 
 	/** 让整张棋盘铺满视口（仅在当前为俯视时生效） */
@@ -258,7 +265,7 @@ export class CameraRig {
 		this.controls.enablePan = true;
 		this.controls.enableZoom = true;
 		this.controls.minDistance = PERSPECTIVE_MIN_DISTANCE;
-		this.controls.maxDistance = PERSPECTIVE_MAX_DISTANCE;
+		this.controls.maxDistance = this.perspectiveMaxDistance;
 		this.controls.minPolarAngle = PERSPECTIVE_MIN_POLAR_ANGLE;
 		this.controls.maxPolarAngle = PERSPECTIVE_MAX_POLAR_ANGLE;
 		// 正交相机遗留的 zoom 不应影响透视成像

@@ -64,7 +64,7 @@ const mapBounds = computed(() => {
 
 const gridStyle = computed(() => {
 	const { width, height } = mapBounds.value;
-	const size = width > 12 || height > 12 ? "2.2rem" : "3rem";
+	const size = width > 30 || height > 30 ? "0.9rem" : width > 20 || height > 20 ? "1.5rem" : width > 12 || height > 12 ? "2.2rem" : "3rem";
 
 	return {
 		gridTemplateColumns: `repeat(${width}, ${size})`,

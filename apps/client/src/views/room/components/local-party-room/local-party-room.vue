@@ -3,7 +3,6 @@ import MapPreviewer from "../shared/map-previewer.vue";
 import MyBankSettings from "../shared/mybank-settings.vue";
 import RoomUserCard from "../shared/room-user-card.vue";
 import FpDialog from "@src/components/utils/fp-dialog/fp-dialog.vue";
-import FpPopover from "@src/components/utils/fp-popover/fp-popover.vue";
 import ItemSelector from "@src/components/utils/item-selector/item-selector.vue";
 import CustomForm from "@src/components/utils/custom-form/index.vue";
 import FpErrorBoundary from "@src/components/utils/fp-error-boundary/index.vue";
@@ -23,7 +22,7 @@ import { faBookOpen } from "@fortawesome/free-solid-svg-icons";
 import RolePreviewer from "../shared/role-previewer.vue";
 import { vStagger } from "@src/directives";
 import { getPlatformType } from "@src/utils/platform";
-import defaultMapUrl from "@src/assets/maps/非常好地图.fpmap?url";
+import { BUILTIN_MAPS, DEFAULT_BUILTIN_MAP, type BuiltinMapPreset } from "@src/utils/map-presets";
 
 const MAX_PLAYERS = 6;
 const supportsServerMaps = getPlatformType() === "electron" || getPlatformType() === "capacitor";
@@ -86,7 +85,7 @@ function handleRoleDetail(role: RoleInRoom) {
 	roleDetailVisible.value = true;
 }
 const gameSettingFormVisible = ref(false);
-const mapMoreVisible = ref(false);
+const builtinMapVisible = ref(false);
 /** 面向小朋友的本局目标说明 */
 const roomGoalText = computed(() => {
 	const target = roomInfoStore.gameSetting?.targetMoney?.value;
@@ -115,14 +114,11 @@ const rolePickerList = computed(() =>
 );
 
 const MAP_CACHE_NAME = "mine-monopoly-default-map";
-const DEFAULT_MAP_NAME = "非常好地图";
-const DEFAULT_MAP_FILE_NAME = "非常好地图.fpmap";
-const TEST_MAP_NAME = "非常好地图-测试版";
-const TEST_MAP_FILE_NAME = "非常好地图-测试版.fpmap";
-const testMapUrl = new URL(`${import.meta.env.BASE_URL}monopoly-maps/${TEST_MAP_FILE_NAME}`, window.location.href).href;
 
-const mapDataStore = useMapData();
-const isTestMapActive = computed(() => mapDataStore.info?.name === TEST_MAP_NAME);
+/** 当前已加载的地图是否与某个内置地图预设对应 */
+function isActiveBuiltinMap(preset: BuiltinMapPreset) {
+	return currentMap.value?.name === preset.name;
+}
 
 async function loadMapFile(url: string) {
 	let cache: Cache | undefined;
@@ -146,16 +142,22 @@ async function loadMapFile(url: string) {
 onMounted(async () => {
 	if (roomInfoStore.mapId) return;
 
-	useLoading().showLoading("正在加载默认地图...");
+	const preset = DEFAULT_BUILTIN_MAP;
+	if (!preset) {
+		FPMessage({ type: "error", message: "未找到内置地图，请先导入本地地图" });
+		return;
+	}
+
+	useLoading().showLoading(`正在加载${preset.name}...`);
 	try {
-		const file = await loadMapFile(defaultMapUrl);
+		const file = await loadMapFile(preset.url);
 		const success = await applyMapChange(
-			{ from: "custom", data: file.data, fileName: DEFAULT_MAP_FILE_NAME },
-			"正在加载默认地图...",
+			{ from: "custom", data: file.data, fileName: preset.fileName },
+			`正在加载${preset.name}...`,
 		);
 		if (success) await file.persist();
 	} catch (error) {
-		FPMessage({ type: "error", message: `默认地图加载失败: ${error instanceof Error ? error.message : "未知错误"}` });
+		FPMessage({ type: "error", message: `${preset.name}加载失败: ${error instanceof Error ? error.message : "未知错误"}` });
 	} finally {
 		useLoading().hideLoading();
 	}
@@ -235,23 +237,23 @@ async function handleChangeMap() {
 	await applyMapChange({ from: "server", data: mapId }, "地图加载中...");
 }
 
-async function handleSwitchMapPreset() {
-	mapMoreVisible.value = false;
+async function handleLoadBuiltinMap(preset: BuiltinMapPreset) {
 	if (switchingMap.value) return;
-	const target = isTestMapActive.value
-		? { url: defaultMapUrl, fileName: DEFAULT_MAP_FILE_NAME, name: DEFAULT_MAP_NAME }
-		: { url: testMapUrl, fileName: TEST_MAP_FILE_NAME, name: TEST_MAP_NAME };
+	if (isActiveBuiltinMap(preset)) return;
 	switchingMap.value = true;
-	useLoading().showLoading(`正在切换到${target.name}...`);
+	useLoading().showLoading(`正在加载${preset.name}...`);
 	try {
-		const file = await loadMapFile(target.url);
+		const file = await loadMapFile(preset.url);
 		const success = await applyMapChange(
-			{ from: "custom", data: file.data, fileName: target.fileName },
-			`正在切换到${target.name}...`,
+			{ from: "custom", data: file.data, fileName: preset.fileName },
+			`正在加载${preset.name}...`,
 		);
-		if (success) await file.persist();
+		if (success) {
+			builtinMapVisible.value = false;
+			await file.persist();
+		}
 	} catch (error) {
-		FPMessage({ type: "error", message: `切换地图失败: ${error instanceof Error ? error.message : "未知错误"}` });
+		FPMessage({ type: "error", message: `${preset.name}加载失败: ${error instanceof Error ? error.message : "未知错误"}` });
 	} finally {
 		useLoading().hideLoading();
 		switchingMap.value = false;
@@ -259,7 +261,7 @@ async function handleSwitchMapPreset() {
 }
 
 async function handleUploadMap() {
-	mapMoreVisible.value = false;
+	builtinMapVisible.value = false;
 	if (window.platformAPI?.importLocalMap && window.platformAPI.findLocalMapByHash) {
 		const imported = await window.platformAPI.importLocalMap();
 		if (imported.status === "failed") {
@@ -375,19 +377,9 @@ function handleGameStart() {
 							<span v-else>上传地图 & 选择官方地图</span>
 						</div>
 						<div class="select-map-button">
-							<FpPopover placement="top" trigger="click" v-model:visible="mapMoreVisible">
-								<template #default>
-									<button type="button" class="more-button" title="更多地图操作">更多</button>
-								</template>
-								<template #content>
-									<div class="map-more-menu">
-										<button type="button" class="btn-small" @click="handleUploadMap">导入本地地图</button>
-										<button type="button" class="btn-small" :disabled="switchingMap" @click="handleSwitchMapPreset">
-											{{ isTestMapActive ? "切回经典版地图" : "切换到测试版地图" }}
-										</button>
-									</div>
-								</template>
-							</FpPopover>
+							<button type="button" class="more-button" title="选择内置地图 / 导入本地地图" :disabled="switchingMap" @click="builtinMapVisible = true">
+								地图列表（{{ BUILTIN_MAPS.length }}）
+							</button>
 							<button :class="{ nomap: !Boolean(roomInfoStore.mapId) }" v-if="supportsServerMaps" @click="handleSelectMap">选择地图</button>
 						</div>
 					</div>
@@ -450,6 +442,28 @@ function handleGameStart() {
 		</div>
 
 		<WrongBookDialog v-model:visible="wrongBookVisible" />
+		<FpDialog v-model:visible="builtinMapVisible" :hidden-footer="true" :style="{ width: '34rem', maxWidth: '92vw' }">
+			<template #title>选择地图（共 {{ BUILTIN_MAPS.length }} 张内置地图）</template>
+			<template #default>
+				<div class="builtin-map-list">
+					<button
+						v-for="preset in BUILTIN_MAPS"
+						:key="preset.fileName"
+						type="button"
+						class="builtin-map-item"
+						:class="{ active: isActiveBuiltinMap(preset) }"
+						:disabled="switchingMap"
+						@click="handleLoadBuiltinMap(preset)"
+					>
+						<span class="builtin-map-name">{{ preset.name }}</span>
+						<span class="builtin-map-tip">{{ isActiveBuiltinMap(preset) ? "当前使用" : "点击加载" }}</span>
+					</button>
+					<div class="builtin-map-footer">
+						<button type="button" class="btn-small" @click="handleUploadMap">导入本地地图（.fpmap / .mmmap）</button>
+					</div>
+				</div>
+			</template>
+		</FpDialog>
 		<FpDialog v-model:visible="gameSettingFormVisible" :hidden-footer="true">
 			<template #title>修改地图参数</template>
 			<template #default>
@@ -678,5 +692,76 @@ function handleGameStart() {
 	line-height: 1.65;
 	color: #374151;
 	white-space: pre-wrap;
+}
+
+.builtin-map-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+}
+
+.builtin-map-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.8rem;
+	width: 100%;
+	padding: 0.85rem 1rem;
+	border: 0.12rem solid var(--fp-color-border-lighter);
+	border-radius: 0.8rem;
+	background-color: #fff;
+	color: var(--fp-color-text-regular);
+	font-size: 1.05rem;
+	font-weight: 700;
+	cursor: pointer;
+	transition:
+		border-color 0.15s,
+		background-color 0.15s,
+		transform 0.15s;
+
+	&:hover:not(:disabled) {
+		border-color: var(--fp-color-primary);
+		transform: translateY(-0.08rem);
+	}
+
+	&.active {
+		border-color: var(--fp-color-primary);
+		background-color: rgba(76, 175, 80, 0.1);
+	}
+
+	&:disabled {
+		cursor: progress;
+		opacity: 0.7;
+	}
+
+	.builtin-map-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.builtin-map-tip {
+		flex-shrink: 0;
+		padding: 0.2rem 0.6rem;
+		border-radius: 0.5rem;
+		font-size: 0.78rem;
+		font-weight: 600;
+	}
+
+	&.active .builtin-map-tip {
+		background-color: var(--fp-color-primary);
+		color: #fff;
+	}
+
+	&:not(.active) .builtin-map-tip {
+		background-color: var(--fp-color-bg-disable);
+		color: var(--fp-color-text-secondary);
+	}
+}
+
+.builtin-map-footer {
+	display: flex;
+	justify-content: center;
+	padding-top: 0.3rem;
 }
 </style>
