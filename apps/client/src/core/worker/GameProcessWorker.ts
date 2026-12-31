@@ -2067,7 +2067,8 @@ export class GameProcess implements IGameProcess {
 				} else {
 					//地皮没有购买（空地）
 					if (!(property.sellCost > 0)) return payload;
-					if (arrivedPlayer.money >= property.sellCost) {
+					const buyCost = this.getPlayerSystemCost(arrivedPlayer as Player, property.sellCost);
+					if (arrivedPlayer.money >= buyCost) {
 						//等待客户端回应买房
 						this.setCurrentEventName(`等待${arrivedPlayer.name} 购买地皮`);
 						const buyPropertyInfo = this.getPropertyInfoWithDistrict(property);
@@ -2085,7 +2086,7 @@ export class GameProcess implements IGameProcess {
 					} else {
 						this.messageNotify([arrivedPlayer.id], {
 							type: "info",
-							content: `金币不够 ${property.sellCost} 元买地，这块地进入拍卖，有钱的玩家可以出价哦`,
+							content: `金币不够 ${buyCost} 元买地，这块地进入拍卖，有钱的玩家可以出价哦`,
 						});
 					}
 					// 放弃购买 / 买不起 → 立即进入拍卖，价高者得
@@ -2252,7 +2253,8 @@ export class GameProcess implements IGameProcess {
 			source: SocketMsgSource.Server,
 			data: undefined,
 		};
-		if (player.money >= property.sellCost) {
+		const cost = this.getPlayerSystemCost(player as Player, property.sellCost);
+		if (player.money >= cost) {
 			await property.setOwner(player);
 			this.refreshDistrictMonopolyState();
 			this.gameDataBroadcast();
@@ -2287,7 +2289,8 @@ export class GameProcess implements IGameProcess {
 			source: SocketMsgSource.Server,
 			data: undefined,
 		};
-		if (player.money >= property.buildCost) {
+		const buildCost = this.getPlayerSystemCost(player as Player, property.buildCost);
+		if (player.money >= buildCost) {
 			await property.levelUp();
 			this.gameDataBroadcast();
 			this.msgNotifyBroadcast("info", `${player.name}把地皮${property.name}升到了${property.level}级`);
@@ -2305,10 +2308,15 @@ export class GameProcess implements IGameProcess {
 		return;
 	}
 
+	/** 按当前支出倍率换算系统费用实际扣款（与 Player.cost 内部算法保持一致） */
+	private getPlayerSystemCost(player: Player, baseCost: number): number {
+		const multiplier = player.getDeityLoseMultiplier(MoneyTag.SYSTEM);
+		return Math.max(0, Math.round(Math.max(0, baseCost) * multiplier));
+	}
+
 	/** 拍卖：玩家按最终出价实际需要支付的金币（计入附身/衰神等支出倍率） */
 	private getAuctionEffectiveCost(player: Player, bid: number): number {
-		const multiplier = player.getDeityLoseMultiplier(MoneyTag.SYSTEM);
-		return Math.max(0, Math.round(bid * multiplier));
+		return this.getPlayerSystemCost(player, bid);
 	}
 
 	/** 拍卖：AI 是否愿意继续加价（按地皮估值、街区收集价值与保留现金判断） */
@@ -2341,7 +2349,7 @@ export class GameProcess implements IGameProcess {
 
 		const anyAffordable = contenders.some((p) => p.money >= this.getAuctionEffectiveCost(p, startPrice));
 		if (!anyAffordable) {
-			this.msgNotifyBroadcast("info", `🔨 「${property.name}」进入拍卖，但大家金币都不够 ${startPrice} 元，流拍了`);
+			this.msgNotifyBroadcast("info", `🔨 「${property.name}」进入拍卖，但大家金币都不够 ${startPrice} 元，流拍了（不扣任何金币）`);
 			this.gameLogBroadcast(`🔨 「${property.name}」无人出价，拍卖流拍`);
 			return;
 		}
@@ -2422,28 +2430,41 @@ export class GameProcess implements IGameProcess {
 		if (leaderId && highestBid > 0) {
 			const winner = this.players.get(leaderId);
 			if (winner && !property.owner) {
-				const res = await winner.cost(highestBid, MoneyTag.SYSTEM);
-				await property.setOwner(winner);
-				this.refreshDistrictMonopolyState();
-				this.msgNotifyBroadcast("success", `🔨 拍卖成交！${winner.name} 以 ${res.actualCost} 元拍得「${property.name}」`);
-				this.gameLogBroadcast(
-					`🔨 ${this.createGameLinkItem(GameLinkItem.Player, winner.id)} 在拍卖中以 ${res.actualCost} 元拍得 ${propertyLink}`,
-				);
-				const district = this.getPropertyDistrictInfo(property);
-				if (district) {
-					const held = this.getDistrictHeldCount(district.key, winner.id);
-					this.messageNotify([winner.id], {
-						type: held >= district.total ? "success" : "info",
-						content:
-							held >= district.total
-								? `🏆 已集齐「${district.name}」全部 ${district.total} 块地皮，该街区过路费翻倍！`
-								: `「${district.name}」街区进度：${held}/${district.total}，集齐整条街过路费翻倍`,
-					});
+				const winnerLink = this.createGameLinkItem(GameLinkItem.Player, winner.id);
+				const payable = winner.money >= this.getPlayerSystemCost(winner, highestBid);
+				if (payable) {
+					const res = await winner.cost(highestBid, MoneyTag.SYSTEM);
+					if (res.success) {
+						await property.setOwner(winner);
+						this.refreshDistrictMonopolyState();
+						this.msgNotifyBroadcast("success", `🔨 拍卖成交！${winner.name} 以 ${res.actualCost} 元拍得「${property.name}」`);
+						this.gameLogBroadcast(
+							`🔨 ${winnerLink} 在拍卖中以 ${res.actualCost} 元拍得 ${propertyLink}`,
+						);
+						const district = this.getPropertyDistrictInfo(property);
+						if (district) {
+							const held = this.getDistrictHeldCount(district.key, winner.id);
+							this.messageNotify([winner.id], {
+								type: held >= district.total ? "success" : "info",
+								content:
+									held >= district.total
+										? `🏆 已集齐「${district.name}」全部 ${district.total} 块地皮，该街区过路费翻倍！`
+										: `「${district.name}」街区进度：${held}/${district.total}，集齐整条街过路费翻倍`,
+							});
+						}
+						this.gameDataBroadcast();
+					} else {
+						// 兜底：扣款未成功时不成交、不扣费，避免出现“钱少了却没拿到地”
+						this.msgNotifyBroadcast("info", `🔨 ${winner.name} 金币不足，无法支付出价，「${property.name}」流拍了（不扣任何金币）`);
+						this.gameLogBroadcast(`🔨 ${winnerLink} 金币不足，「${property.name}」拍卖流拍，保持无主`);
+					}
+				} else {
+					this.msgNotifyBroadcast("info", `🔨 ${winner.name} 金币不足，「${property.name}」流拍了（不扣任何金币）`);
+					this.gameLogBroadcast(`🔨 ${winnerLink} 金币不足，「${property.name}」拍卖流拍，保持无主`);
 				}
-				this.gameDataBroadcast();
 			}
 		} else {
-			this.msgNotifyBroadcast("info", `🔨 无人出价，「${property.name}」流拍了`);
+			this.msgNotifyBroadcast("info", `🔨 无人出价，「${property.name}」流拍了（不扣任何金币）`);
 			this.gameLogBroadcast(`🔨 「${property.name}」拍卖流拍，保持无主`);
 		}
 		this.setCurrentEventName(`等待${arrivedPlayer.name} 操作`);

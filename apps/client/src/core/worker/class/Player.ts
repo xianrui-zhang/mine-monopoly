@@ -219,7 +219,8 @@ export class Player implements IPlayer {
 			const success = this.money >= moneyToLose;
 			const actualCost = success ? moneyToLose : this.money;
 			this.money -= actualCost;
-			if (this.money <= 0) await this.markBankrupted();
+			// 只有付不起时才破产；刚好付清（余额为 0）仍可继续游戏，避免买地/竞拍花光金币后被误判出局
+			if (!success) await this.markBankrupted();
 			return {
 				...payload,
 				success,
